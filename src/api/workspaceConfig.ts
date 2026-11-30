@@ -49,6 +49,45 @@ const pagesSchema = z.object({
   ),
 });
 
+/** Canais do cliente (onda 3b, D12). O token nunca vem: só "••••1234" (ou "não usa"). */
+const channelSchema = z.object({
+  id: z.string(),
+  display_name: z.string().nullable(),
+  provider: z.string(),
+  status: z.string().nullable(),
+  number: z.string().nullable(),
+  official: z.boolean(),
+  credentials: z
+    .object({ instance_token: z.string().nullable(), client_token: z.string().nullable() })
+    .optional(),
+  /** "Webhook & Segurança" da Meta. */
+  meta: z
+    .object({
+      waba_id: z.string(),
+      phone_number_id: z.string(),
+      verified_name: z.string().nullable(),
+      display_phone_number: z.string().nullable(),
+      webhook_url: z.string(),
+      webhook_subscribed: z.boolean(),
+      webhook_subscribed_at: z.string().nullable(),
+    })
+    .optional(),
+});
+
+/** Para onde cada webhook aponta hoje no provedor (sem o segredo da ingestão). */
+const webhooksSchema = z.object({
+  destino: z.string(),
+  ok: z.boolean().nullable(),
+  verificavel: z.boolean(),
+  campos: z.record(z.string(), z.string()),
+  pendentes: z.array(z.string()),
+  notifica_enviadas_por_mim: z.boolean().nullable(),
+  provedor: z.string().optional(),
+  aplicado_em: z.string().nullable().optional(),
+});
+
+export type Channel = z.infer<typeof channelSchema>;
+export type ChannelWebhooks = z.infer<typeof webhooksSchema>;
 export type CourtesyItem = z.infer<typeof courtesyItemSchema>;
 export type Courtesies = z.infer<typeof courtesiesSchema>;
 export type CompanyPages = z.infer<typeof pagesSchema>;
@@ -89,5 +128,38 @@ export const workspaceConfigApi = {
 
   setDefaultPages: async (companyId: string, pageAccess: PageAccess): Promise<void> => {
     await api.put(`${base(companyId)}/pages/default`, ok, { page_access: pageAccess });
+  },
+
+  channels: async (companyId: string): Promise<Channel[]> =>
+    (await api.get(`${base(companyId)}/channels`, z.object({ data: z.array(channelSchema) }))).data,
+
+  /** Só-escrita: campo vazio = manter o token atual. Recalibra e reaponta os webhooks no servidor. */
+  setCredentials: async (
+    companyId: string,
+    channelId: string,
+    input: { instance_token?: string; client_token?: string }
+  ): Promise<Channel> =>
+    (
+      await api.put(
+        `${base(companyId)}/channels/${encodeURIComponent(channelId)}/credentials`,
+        z.object({ data: channelSchema }),
+        input
+      )
+    ).data,
+
+  webhooks: async (companyId: string, channelId: string): Promise<ChannelWebhooks> =>
+    (
+      await api.get(
+        `${base(companyId)}/channels/${encodeURIComponent(channelId)}/webhooks`,
+        z.object({ data: webhooksSchema })
+      )
+    ).data,
+
+  reconfigureWebhooks: async (companyId: string, channelId: string): Promise<void> => {
+    await api.post(
+      `${base(companyId)}/channels/${encodeURIComponent(channelId)}/webhooks`,
+      z.object({ success: z.boolean() }),
+      {}
+    );
   },
 };

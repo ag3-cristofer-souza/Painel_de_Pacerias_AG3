@@ -10,11 +10,12 @@ import { Button } from "@/ui/button";
 import { ErrorText } from "@/ui/feedback";
 import { Field } from "@/ui/field";
 import { PageHeader } from "@/ui/page";
+import { ChannelsTab } from "./CanaisTab";
 
 /** Páginas que o operador nunca recebe (a mesma regra do servidor). */
 const OPERATOR_FORBIDDEN = new Set(["settings", "users", "groups"]);
 const KIND_TITLES = { screen: "Telas", feature: "Recursos", limit: "Limites" } as const;
-type Tab = "cortesias" | "permissoes";
+type Tab = "cortesias" | "permissoes" | "canais";
 
 const showValue = (item: CourtesyItem, value: CourtesyItem["effective"]) =>
   item.kind === "limit" ? (value === null ? "sem limite" : String(value)) : value ? "sim" : "não";
@@ -245,7 +246,7 @@ function PermissionsTab({ companyId }: { companyId: string }) {
 }
 
 /**
- * Configuração do workspace do cliente (plano de papéis, onda 3a): cortesias e páginas de cada pessoa. Quem pode: dono
+ * Configuração do workspace do cliente (plano de papéis, ondas 3a e 3b): cortesias, páginas de cada pessoa e canais. Quem pode: dono
  * ou admin do parceiro; equipe AG3 nos clientes diretos (o servidor confere).
  */
 export function ConfiguracaoPage() {
@@ -255,6 +256,7 @@ export function ConfiguracaoPage() {
   const tabs: { key: Tab; label: string }[] = [
     { key: "cortesias", label: "Telas e cortesias" },
     { key: "permissoes", label: "Permissões" },
+    { key: "canais", label: "Canais" },
   ];
   return (
     <>
@@ -266,7 +268,7 @@ export function ConfiguracaoPage() {
         {company.data?.name ?? "Cliente"}
       </Link>
       <PageHeader title="Configuração do workspace">
-        O que este cliente pode usar além do plano e o que cada pessoa dele vê.
+        O que este cliente pode usar além do plano, o que cada pessoa dele vê e os canais.
       </PageHeader>
       <div role="tablist" className="mb-4 flex flex-wrap gap-2">
         {tabs.map((t) => (
@@ -281,7 +283,9 @@ export function ConfiguracaoPage() {
           </Button>
         ))}
       </div>
-      {tab === "cortesias" ? <CourtesiesTab companyId={id} /> : <PermissionsTab companyId={id} />}
+      {tab === "cortesias" && <CourtesiesTab companyId={id} />}
+      {tab === "permissoes" && <PermissionsTab companyId={id} />}
+      {tab === "canais" && <ChannelsTab companyId={id} />}
     </>
   );
 }

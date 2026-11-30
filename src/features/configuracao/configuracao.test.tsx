@@ -2,7 +2,12 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { partnersApi } from "@/api/partners";
-import { workspaceConfigApi, type Courtesies, type CompanyPages } from "@/api/workspaceConfig";
+import {
+  workspaceConfigApi,
+  type Channel,
+  type Courtesies,
+  type CompanyPages,
+} from "@/api/workspaceConfig";
 import { setToken } from "@/lib/session";
 import { partnerPanel, renderApp } from "@/test/render";
 
@@ -18,6 +23,10 @@ vi.mock("@/api/workspaceConfig", () => ({
     pages: vi.fn(),
     setUserPages: vi.fn(),
     setDefaultPages: vi.fn(),
+    channels: vi.fn(),
+    setCredentials: vi.fn(),
+    webhooks: vi.fn(),
+    reconfigureWebhooks: vi.fn(),
   },
 }));
 
@@ -56,6 +65,35 @@ const paginas = (): CompanyPages => ({
   ],
 });
 
+const canais = (): Channel[] => [
+  {
+    id: "ch1",
+    display_name: "Vendas",
+    provider: "zapi",
+    status: "connected",
+    number: "5511900000001",
+    official: false,
+    credentials: { instance_token: "••••1234", client_token: "••••9876" },
+  },
+  {
+    id: "ch2",
+    display_name: "Oficial",
+    provider: "meta",
+    status: "connected",
+    number: null,
+    official: true,
+    meta: {
+      waba_id: "WABA1",
+      phone_number_id: "PN1",
+      verified_name: "Loja Azul",
+      display_phone_number: "+55 11 90000-0002",
+      webhook_url: "https://api.ag3system.com/api/v1/inbound/meta",
+      webhook_subscribed: true,
+      webhook_subscribed_at: null,
+    },
+  },
+];
+
 beforeEach(() => {
   vi.mocked(partnersApi.me).mockReset().mockResolvedValue(partnerPanel());
   vi.mocked(partnersApi.company)
@@ -79,6 +117,18 @@ beforeEach(() => {
   for (const fn of Object.values(workspaceConfigApi)) vi.mocked(fn).mockReset();
   vi.mocked(workspaceConfigApi.courtesies).mockResolvedValue(cortesias());
   vi.mocked(workspaceConfigApi.pages).mockResolvedValue(paginas());
+  vi.mocked(workspaceConfigApi.channels).mockResolvedValue(canais());
+  vi.mocked(workspaceConfigApi.setCredentials).mockResolvedValue(canais()[0]!);
+  vi.mocked(workspaceConfigApi.reconfigureWebhooks).mockResolvedValue();
+  vi.mocked(workspaceConfigApi.webhooks).mockResolvedValue({
+    destino: "https://api.ag3system.com/api/v1/inbound/zapi",
+    ok: true,
+    verificavel: true,
+    campos: { recebidas: "ok" },
+    pendentes: [],
+    notifica_enviadas_por_mim: true,
+    provedor: "zapi",
+  });
   setToken("ag3s_teste");
 });
 
@@ -144,5 +194,38 @@ describe("configuração do workspace (plano de papéis, onda 3a)", () => {
     await waitFor(() =>
       expect(workspaceConfigApi.setUserPages).toHaveBeenCalledWith("c1", "u2", { inbox: true })
     );
+  });
+
+  it("canais: troca a credencial, reconfigura os webhooks e mostra a Webhook & Segurança da Meta", async () => {
+    renderApp("/clientes/c1/configuracao");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: "Canais" }));
+    const vendas = await screen.findByRole("region", { name: "Vendas" });
+    const salvar = within(vendas).getByRole("button", { name: "Salvar credencial" });
+    expect(salvar).toBeDisabled(); // nada preenchido, nada para trocar
+    expect(within(vendas).getByLabelText("Token da instância")).toHaveAttribute(
+      "placeholder",
+      "Configurado ••••1234 — preencha só para trocar"
+    );
+    await user.type(within(vendas).getByLabelText("Token da instância"), "token-novo");
+    await user.click(salvar);
+    await waitFor(() =>
+      expect(workspaceConfigApi.setCredentials).toHaveBeenCalledWith("c1", "ch1", {
+        instance_token: "token-novo",
+      })
+    );
+
+    await user.click(within(vendas).getByRole("button", { name: "Reconfigurar webhooks" }));
+    await waitFor(() =>
+      expect(workspaceConfigApi.reconfigureWebhooks).toHaveBeenCalledWith("c1", "ch1")
+    );
+    expect(await within(vendas).findByText("Todos apontam para cá")).toBeInTheDocument();
+
+    const oficial = screen.getByRole("region", { name: "Oficial" });
+    expect(within(oficial).getByText("Assinado")).toBeInTheDocument();
+    expect(
+      within(oficial).getByText("https://api.ag3system.com/api/v1/inbound/meta")
+    ).toBeInTheDocument();
+    expect(within(oficial).queryByRole("button", { name: "Salvar credencial" })).toBeNull();
   });
 });
