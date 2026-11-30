@@ -1,6 +1,18 @@
 import { z } from "zod";
 import { api } from "./client";
 
+/** Termo do Painel de Parcerias que falta aceitar (adendo mi). `body` só vem em `/partners/me/terms`. */
+const pendingTermSchema = z.object({
+  document_id: z.string(),
+  kind: z.string(),
+  kind_label: z.string(),
+  version: z.number(),
+  title: z.string(),
+  url: z.string().nullable(),
+  body: z.string().nullable().optional(),
+});
+export type PendingTerm = z.infer<typeof pendingTermSchema>;
+
 const panelSchema = z.object({
   kind: z.enum(["partner", "ag3"]),
   user: z.object({ id: z.string(), email: z.string(), full_name: z.string() }),
@@ -22,6 +34,8 @@ const panelSchema = z.object({
   can_create_workspaces: z.boolean().optional(),
   /** Planos que se pode dar ao cliente novo: os do contrato (parceiro) ou o catálogo (admin global da AG3). */
   allowed_plans: z.array(z.object({ key: z.string(), name: z.string() })).optional(),
+  /** Termo do Painel de Parcerias ainda não aceito (adendo mi); esparso. */
+  pending_terms: z.array(pendingTermSchema).optional(),
 });
 
 /** Quem está no painel e em nome de quem: um parceiro (com o papel) ou a equipe AG3 (com o nível). */
@@ -153,6 +167,15 @@ export interface PortfolioQuery {
 export const partnersApi = {
   me: async (): Promise<Panel> =>
     (await api.get("/partners/me", z.object({ data: panelSchema }))).data,
+
+  /** Termos pendentes com o texto (adendo mi). */
+  terms: async (): Promise<PendingTerm[]> =>
+    (await api.get("/partners/me/terms", z.object({ data: z.array(pendingTermSchema) }))).data,
+
+  acceptTerm: (documentId: string) =>
+    api.post("/partners/me/terms", z.object({ data: z.object({ document_id: z.string() }) }), {
+      document_id: documentId,
+    }),
 
   /** Clientes do parceiro; para a equipe AG3, os clientes diretos (sem parceiro). */
   portfolio: async ({ search, limit = 50, offset = 0, sort }: PortfolioQuery = {}) => {

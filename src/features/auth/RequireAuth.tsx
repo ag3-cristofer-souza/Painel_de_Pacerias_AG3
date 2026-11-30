@@ -2,6 +2,7 @@ import { CloudOff } from "lucide-react";
 import { Navigate, Outlet } from "react-router-dom";
 import { Button } from "@/ui/button";
 import { EmptyState, FullScreenLoader } from "@/ui/feedback";
+import { TermsGate } from "@/features/termos/TermsGate";
 import { useAuth } from "./AuthProvider";
 
 export function RequireAuth() {
@@ -25,5 +26,9 @@ export function RequireAuth() {
       </div>
     );
   }
-  return <Outlet />;
+  return (
+    <TermsGate>
+      <Outlet />
+    </TermsGate>
+  );
 }
