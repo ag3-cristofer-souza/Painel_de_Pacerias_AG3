@@ -9,6 +9,7 @@ import {
   Mail,
   PauseCircle,
   PlayCircle,
+  Settings2,
   UserPlus,
 } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -624,6 +625,15 @@ export function ClientePage() {
             <LogIn className="size-4" aria-hidden="true" />
             Entrar no workspace
           </a>
+        )}
+        {(panel.can_manage_users ?? (panel.kind === "ag3" || panel.can_admin_workspaces)) && (
+          <Link
+            to={`/clientes/${encodeURIComponent(company.id)}/configuracao`}
+            className="ml-2 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary"
+          >
+            <Settings2 className="size-4" aria-hidden="true" />
+            Configuração do workspace
+          </Link>
         )}
         {canHandleTickets(panel) && (
           <Link

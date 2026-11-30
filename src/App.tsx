@@ -16,6 +16,7 @@ import { ChamadosPage } from "@/features/chamados/ChamadosPage";
 import { RelatoriosPage } from "@/features/chamados/RelatoriosPage";
 import { AuditoriaPage } from "@/features/auditoria/AuditoriaPage";
 import { ClientePage } from "@/features/carteira/ClientePage";
+import { ConfiguracaoPage } from "@/features/configuracao/ConfiguracaoPage";
 import { ContaPage } from "@/features/conta/ContaPage";
 import { EquipePage } from "@/features/equipe/EquipePage";
 import { MensalidadePage } from "@/features/mensalidade/MensalidadePage";
@@ -44,6 +45,7 @@ export function AppRoutes() {
           <Route element={<RequireNav />}>
             <Route index element={<CarteiraPage />} />
             <Route path="/clientes/:id" element={<ClientePage />} />
+            <Route path="/clientes/:id/configuracao" element={<ConfiguracaoPage />} />
             <Route path="/visao-ag3" element={<VisaoAG3Page />} />
             <Route path="/chamados" element={<ChamadosPage />} />
             <Route path="/chamados/:id" element={<ChamadoPage />} />
