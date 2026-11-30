@@ -7,6 +7,7 @@ import { partnersApi, type CompanyDetail } from "@/api/partners";
 import { usePanel } from "@/features/auth/AuthProvider";
 import { AlertList } from "@/features/alertas/AlertList";
 import { AsaasPanel } from "@/features/asaas/AsaasPanel";
+import { FirstInvoiceCard } from "@/features/asaas/FirstInvoiceCard";
 import { ResendInvite } from "@/features/convite/ResendInvite";
 import { BillingPanel } from "@/features/mensalidade/BillingPanel";
 import { formatCost, formatDate, formatInt, formatMinutes, formatMonth } from "@/lib/format";
@@ -458,6 +459,12 @@ export function ClientePage() {
         >
           <p className="font-semibold text-destructive">Cliente suspenso</p>
           <p className="mt-1">{SUSPENSION_EFFECTS}</p>
+        </div>
+      )}
+
+      {company.first_invoice && (
+        <div className="mb-4">
+          <FirstInvoiceCard companyId={company.id} initial={company.first_invoice} />
         </div>
       )}
 

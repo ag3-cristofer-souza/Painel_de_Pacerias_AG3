@@ -33,7 +33,20 @@ const panelSchema = z.object({
   /** "Novo workspace": dono/admin do parceiro ou admin global da AG3 (cliente direto, adendo kh). */
   can_create_workspaces: z.boolean().optional(),
   /** Planos que se pode dar ao cliente novo: os do contrato (parceiro) ou o catálogo (admin global da AG3). */
-  allowed_plans: z.array(z.object({ key: z.string(), name: z.string() })).optional(),
+  allowed_plans: z
+    .array(
+      z.object({
+        key: z.string(),
+        name: z.string(),
+        /** Só para a equipe AG3 (adendo mm): sem preço = sob consulta, que só sai com cobrança manual. */
+        priced: z.boolean().optional(),
+      })
+    )
+    .optional(),
+  /** Equipe AG3 (adendo mm): sem "cobrança manual", o cliente direto nasce aguardando a primeira fatura. */
+  new_client_billing: z
+    .object({ automatic: z.boolean(), address_required: z.boolean() })
+    .optional(),
   /** Termo do Painel de Parcerias ainda não aceito (adendo mi); esparso. */
   pending_terms: z.array(pendingTermSchema).optional(),
 });
@@ -120,6 +133,17 @@ export interface AlertSettingsInput {
 export type Alert = z.infer<typeof alertSchema>;
 export type Health = z.infer<typeof healthSchema>;
 
+/** Cliente direto aguardando a primeira fatura (adendo mm): link, para quem foi, ou o erro do Asaas. */
+export const firstInvoiceSchema = z.object({
+  status: z.literal("waiting"),
+  invoice_url: z.string().optional(),
+  sent_to: z.string().optional(),
+  email: z.string().optional(),
+  error: z.string().optional(),
+});
+
+export type FirstInvoice = z.infer<typeof firstInvoiceSchema>;
+
 const portfolioCompanySchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -129,6 +153,7 @@ const portfolioCompanySchema = z.object({
   /** Passos iniciais do plano já feitos pelo cliente (implantação). Ausente se o servidor não conseguiu contar. */
   onboarding: z.object({ done: z.number(), total: z.number() }).optional(),
   health: healthSchema.optional(),
+  first_invoice: firstInvoiceSchema.optional(),
 });
 
 const companyDetailSchema = portfolioCompanySchema.extend({
@@ -258,7 +283,15 @@ export interface WorkspaceInput {
   plan_key?: string;
   /** Só a equipe AG3 (cliente direto): cobrança e nota à mão, como os clientes atuais (adendo lo). */
   manual_billing?: boolean;
+  /** Cliente direto com cobrança automática (adendo mm): a primeira fatura. O CPF/CNPJ vai em `cnpj`. */
+  phone?: string;
+  payment_method?: PaymentMethod;
+  postal_code?: string;
+  address_number?: string;
+  complement?: string;
 }
+
+export type PaymentMethod = "card" | "pix" | "boleto";
 
 export const workspaceApi = {
   /** Cliente novo do parceiro, dentro do limite do contrato, com o primeiro admin convidado por e-mail. */
@@ -271,6 +304,13 @@ export const workspaceApi = {
     if (input.cnpj?.trim()) body.cnpj = input.cnpj.trim();
     if (input.plan_key) body.plan_key = input.plan_key;
     if (input.manual_billing) body.manual_billing = true;
+    else {
+      for (const key of ["phone", "postal_code", "address_number", "complement"] as const) {
+        const value = input[key]?.trim();
+        if (value) body[key] = value;
+      }
+      if (input.payment_method) body.payment_method = input.payment_method;
+    }
     return (await api.post("/partners/companies", z.object({ data: portfolioCompanySchema }), body))
       .data;
   },

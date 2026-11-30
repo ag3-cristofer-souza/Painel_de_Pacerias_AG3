@@ -13,6 +13,8 @@ export const PLAN_STATUS: Record<string, StatusLabel> = {
   suspended: { label: "Suspenso", tone: "danger" },
   past_due: { label: "Pagamento pendente", tone: "warning" },
   inactive: { label: "Inativo", tone: "neutral" },
+  /** Cliente direto criado no painel aguardando a primeira fatura (adendo mm); trancado até pagar. */
+  pending_payment: { label: "Aguardando pagamento", tone: "warning" },
 };
 
 export const planStatus = (status?: string): StatusLabel =>
@@ -41,3 +43,10 @@ export const POSTPONE_KIND: Record<string, string> = {
   manual: "Adiamento manual",
   agreement: "Acordo com o cliente",
 };
+
+/** Forma de pagamento da fatura no Asaas (adendo mm). */
+export const PAYMENT_METHODS: { value: "card" | "pix" | "boleto"; label: string }[] = [
+  { value: "card", label: "Cartão" },
+  { value: "pix", label: "Pix" },
+  { value: "boleto", label: "Boleto" },
+];

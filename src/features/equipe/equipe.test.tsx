@@ -147,6 +147,72 @@ describe("novo workspace", () => {
     );
   });
 
+  it("cliente direto com cobrança automática pede os dados da fatura e nasce aguardando o pagamento (adendo mm)", async () => {
+    vi.mocked(partnersApi.me).mockResolvedValue(
+      staffPanel({
+        can_create_workspaces: true,
+        allowed_plans: [
+          { key: "pro", name: "Pro", priced: true },
+          { key: "enterprise", name: "Enterprise", priced: false },
+        ],
+        new_client_billing: { automatic: true, address_required: false },
+      })
+    );
+    vi.mocked(workspaceApi.create).mockResolvedValue({
+      id: "c7",
+      name: "Loja Paga",
+      created_at: "2026-11-30T12:00:00Z",
+      plan: { status: "pending_payment" },
+      usage: {
+        users_active: 0,
+        channels: 0,
+        meta_channels: 0,
+        conversations: 0,
+        usage_cost: {},
+        usage_audio_seconds: 0,
+      },
+      first_invoice: {
+        status: "waiting",
+        invoice_url: "https://asaas.test/i/1",
+        sent_to: "dono@loja.com",
+      },
+    });
+    renderApp("/novo-workspace");
+    const user = userEvent.setup();
+    const criar = await screen.findByRole("button", { name: "Criar workspace e enviar a fatura" });
+    await user.type(screen.getByLabelText("Nome da empresa"), "Loja Paga");
+    await user.type(screen.getByLabelText("Nome"), "Dono");
+    await user.type(screen.getByLabelText("E-mail"), "dono@loja.com");
+    await user.click(screen.getByLabelText("Enterprise"));
+    expect(screen.getByText(/plano é sob consulta/)).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Pro"));
+    expect(criar).toBeDisabled(); // falta CPF/CNPJ e telefone
+    await user.type(screen.getByLabelText("CPF ou CNPJ"), "11.222.333/0001-81");
+    await user.type(screen.getByLabelText("Telefone do cliente, com DDD"), "(11) 99999-8888");
+    await user.click(screen.getByLabelText("Pix"));
+    await user.click(criar);
+    await waitFor(() =>
+      expect(workspaceApi.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          plan_key: "pro",
+          cnpj: "11.222.333/0001-81",
+          phone: "(11) 99999-8888",
+          payment_method: "pix",
+        })
+      )
+    );
+    expect(
+      await screen.findByText("Aguardando o pagamento da primeira fatura")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Abrir a fatura" })).toHaveAttribute(
+      "href",
+      "https://asaas.test/i/1"
+    );
+    expect(
+      screen.getByText(/Enviamos o link da primeira fatura para dono@loja.com/)
+    ).toBeInTheDocument();
+  });
+
   it("contrato cheio: explica em vez de mostrar o formulário", async () => {
     vi.mocked(partnersApi.me).mockResolvedValue(
       partnerPanel({

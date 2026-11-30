@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { api } from "./client";
+import { firstInvoiceSchema, type FirstInvoice, type PaymentMethod } from "./partners";
 
 /**
  * Cobrança pelo Asaas de um cliente — só a equipe AG3 (adendo kn). Quando o Asaas não avisa um pagamento, o
@@ -114,6 +115,19 @@ export const asaasApi = {
         ends_on: endsOn,
         reason,
       })
+    ).data,
+
+  /**
+   * Cliente direto aguardando a primeira fatura (adendo mm): gera de novo (se o Asaas recusou) ou reenvia o link por
+   * e-mail. Outra forma de pagamento troca o link.
+   */
+  firstInvoice: async (id: string, paymentMethod?: PaymentMethod): Promise<FirstInvoice> =>
+    (
+      await api.post(
+        `${url(id)}/first-invoice`,
+        z.object({ data: firstInvoiceSchema }),
+        paymentMethod ? { payment_method: paymentMethod } : {}
+      )
     ).data,
 
   activate: async (id: string, subscriptionId: string, reason: string): Promise<AsaasOverview> =>

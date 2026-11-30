@@ -3,6 +3,8 @@ import { Building2, CheckCircle2, Layers, Mail, Receipt, UserRound } from "lucid
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { workspaceApi, type PortfolioCompany, type WorkspaceInput } from "@/api/partners";
+import { FirstInvoiceCard } from "@/features/asaas/FirstInvoiceCard";
+import { PAYMENT_METHODS } from "@/lib/labels";
 import { useAuth, usePanel } from "@/features/auth/AuthProvider";
 import { formatInt } from "@/lib/format";
 import { Button } from "@/ui/button";
@@ -27,11 +29,24 @@ function Created({
         <CheckCircle2 className="size-6 text-success" aria-hidden="true" />
         <h2 className="text-lg font-semibold">Workspace {company.name} criado</h2>
       </div>
-      <p className="text-sm">
-        Enviamos o convite para <strong>{email}</strong>. A pessoa define a senha pelo link do
-        e-mail, que vale por 7 dias, e entra como administradora do cliente. Depois ela convida o
-        restante da equipe pelo painel.
-      </p>
+      {company.first_invoice ? (
+        <>
+          <p className="text-sm">
+            {company.first_invoice.sent_to
+              ? `Enviamos o link da primeira fatura para ${company.first_invoice.sent_to}. `
+              : ""}
+            O acesso libera quando o pagamento for confirmado, e só então vai o convite para{" "}
+            <strong>{email}</strong> criar a senha.
+          </p>
+          <FirstInvoiceCard companyId={company.id} initial={company.first_invoice} />
+        </>
+      ) : (
+        <p className="text-sm">
+          Enviamos o convite para <strong>{email}</strong>. A pessoa define a senha pelo link do
+          e-mail, que vale por 7 dias, e entra como administradora do cliente. Depois ela convida o
+          restante da equipe pelo painel.
+        </p>
+      )}
       <p className="text-sm text-muted-foreground">
         A empresa já nasce com o funil, a caixa de entrada e as permissões padrão. Falta conectar o
         canal de WhatsApp, o que o administrador faz no painel do cliente.
@@ -66,6 +81,11 @@ export function NovoWorkspacePage() {
   const used = partner?.workspaces_used ?? 0;
   const full = max !== undefined && used >= max;
 
+  // Cliente direto com cobrança automática (adendo mm): nasce aguardando a primeira fatura, com os dados do Asaas.
+  const billing = panel.new_client_billing;
+  const charged = direto && !!billing?.automatic && !form.manual_billing;
+  const planPriced = plans.find((p) => p.key === plan)?.priced !== false;
+
   const mutation = useMutation({
     mutationFn: () => workspaceApi.create(plan ? { ...form, plan_key: plan } : form),
     onSuccess: async (company) => {
@@ -84,7 +104,14 @@ export function NovoWorkspacePage() {
     mutation.mutate();
   };
 
-  const ready = !!(form.name.trim() && form.admin_name.trim() && form.admin_email.trim());
+  const ready =
+    !!(form.name.trim() && form.admin_name.trim() && form.admin_email.trim()) &&
+    (!charged ||
+      (planPriced &&
+        !!form.cnpj?.trim() &&
+        !!form.phone?.trim() &&
+        (!billing?.address_required ||
+          !!(form.postal_code?.trim() && form.address_number?.trim()))));
 
   return (
     <>
@@ -132,11 +159,12 @@ export function NovoWorkspacePage() {
               required
             />
             <Field
-              label="CNPJ (opcional)"
+              label={charged ? "CPF ou CNPJ" : "CNPJ (opcional)"}
               value={form.cnpj}
               onChange={set("cnpj")}
               maxLength={32}
               inputMode="numeric"
+              required={charged}
             />
           </fieldset>
           {plans.length > 0 && (
@@ -189,6 +217,76 @@ export function NovoWorkspacePage() {
                   </span>
                 </span>
               </label>
+              {charged && (
+                <div className="space-y-3 rounded-xl border p-4">
+                  <p className="text-sm">
+                    <span className="font-medium">Cobrança automática pelo Asaas.</span> O cliente
+                    nasce aguardando o pagamento da primeira fatura: o link vai por e-mail para o
+                    primeiro administrador, e o convite para criar a senha só sai quando o pagamento
+                    for confirmado.
+                  </p>
+                  {!planPriced && (
+                    <ErrorText>
+                      Este plano é sob consulta, sem preço para a fatura: marque a cobrança manual
+                      ou escolha outro plano.
+                    </ErrorText>
+                  )}
+                  <Field
+                    label="Telefone do cliente, com DDD"
+                    value={form.phone ?? ""}
+                    onChange={set("phone")}
+                    maxLength={20}
+                    inputMode="tel"
+                    autoComplete="off"
+                    required
+                  />
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium">Forma de pagamento</p>
+                    <div className="flex flex-wrap gap-2">
+                      {PAYMENT_METHODS.map((m) => (
+                        <label
+                          key={m.value}
+                          className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-4 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary/5 has-[:checked]:font-semibold"
+                        >
+                          <input
+                            type="radio"
+                            name="forma"
+                            value={m.value}
+                            checked={(form.payment_method ?? "card") === m.value}
+                            onChange={() => setForm((f) => ({ ...f, payment_method: m.value }))}
+                            className="accent-primary"
+                          />
+                          {m.label}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <Field
+                      label={billing?.address_required ? "CEP" : "CEP (opcional)"}
+                      value={form.postal_code ?? ""}
+                      onChange={set("postal_code")}
+                      maxLength={10}
+                      inputMode="numeric"
+                      required={billing?.address_required}
+                    />
+                    <Field
+                      label="Número"
+                      value={form.address_number ?? ""}
+                      onChange={set("address_number")}
+                      maxLength={20}
+                      required={billing?.address_required}
+                    />
+                    <Field
+                      label="Complemento"
+                      value={form.complement ?? ""}
+                      onChange={set("complement")}
+                      maxLength={100}
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">O endereço vai na nota fiscal.</p>
+                </div>
+              )}
             </fieldset>
           )}
           <fieldset className="space-y-3">
@@ -220,7 +318,7 @@ export function NovoWorkspacePage() {
           </fieldset>
           <ErrorText>{mutation.error?.message}</ErrorText>
           <Button type="submit" loading={mutation.isPending} disabled={!ready}>
-            Criar workspace e enviar convite
+            {charged ? "Criar workspace e enviar a fatura" : "Criar workspace e enviar convite"}
           </Button>
         </form>
       )}
