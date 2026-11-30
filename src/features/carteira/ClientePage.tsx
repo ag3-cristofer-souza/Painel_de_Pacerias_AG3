@@ -1,9 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Layers, LifeBuoy, Loader2, LogIn, PauseCircle, PlayCircle } from "lucide-react";
+import {
+  ArrowLeft,
+  Crown,
+  Layers,
+  LifeBuoy,
+  Loader2,
+  LogIn,
+  Mail,
+  PauseCircle,
+  PlayCircle,
+  UserPlus,
+} from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError } from "@/api/client";
-import { partnersApi, type CompanyDetail } from "@/api/partners";
+import { partnersApi, type ClientRole, type CompanyDetail, type CompanyUser } from "@/api/partners";
 import { usePanel } from "@/features/auth/AuthProvider";
 import { AlertList } from "@/features/alertas/AlertList";
 import { AsaasPanel } from "@/features/asaas/AsaasPanel";
@@ -23,7 +34,7 @@ import {
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { ErrorText } from "@/ui/feedback";
-import { TextArea } from "@/ui/field";
+import { Field, TextArea } from "@/ui/field";
 
 function Section({
   title,
@@ -140,46 +151,218 @@ function History({ company }: { company: CompanyDetail }) {
   );
 }
 
-function Users({ company }: { company: CompanyDetail }) {
+const CLIENT_ROLES: ClientRole[] = ["manager", "operator"];
+
+/** Parceiro dono/admin; equipe AG3 N1–N3 e admin global (o servidor confere de novo). Servidor antigo: a regra de antes. */
+function useCanManageUsers() {
   const panel = usePanel();
-  // parceiro: dono ou admin; equipe AG3: quem atende o cliente direto (o servidor confere de novo)
-  const canInvite = panel.kind === "ag3" || panel.can_admin_workspaces;
+  return panel.can_manage_users ?? (panel.kind === "ag3" || panel.can_admin_workspaces);
+}
+
+function invalidateCompany(client: ReturnType<typeof useQueryClient>, companyId: string) {
+  return Promise.all([
+    client.invalidateQueries({ queryKey: ["company", companyId] }),
+    client.invalidateQueries({ queryKey: ["portfolio"] }),
+  ]);
+}
+
+/** Pessoa nova no cliente, convidada por e-mail (plano de papéis, D7): gestores só entram por aqui. */
+function InviteUserForm({ company, onClose }: { company: CompanyDetail; onClose: () => void }) {
+  const client = useQueryClient();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<ClientRole>("operator");
+  const mutation = useMutation({
+    mutationFn: () =>
+      partnersApi.createCompanyUser(company.id, {
+        full_name: name.trim(),
+        email: email.trim(),
+        role,
+      }),
+    onSuccess: async () => {
+      await invalidateCompany(client, company.id);
+      onClose();
+    },
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    mutation.mutate();
+  };
+  return (
+    <form
+      onSubmit={submit}
+      className="mt-3 space-y-3 rounded-xl border p-4"
+      aria-label="Convidar pessoa do cliente"
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Nome" value={name} onChange={(e) => setName(e.target.value)} required />
+        <Field
+          label="E-mail"
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          leading={<Mail />}
+          required
+        />
+      </div>
+      <div className="space-y-1.5">
+        <label htmlFor={`novo-papel-${company.id}`} className="block text-sm font-medium">
+          Papel
+        </label>
+        <select
+          id={`novo-papel-${company.id}`}
+          value={role}
+          onChange={(e) => setRole(e.target.value as ClientRole)}
+          className="min-h-11 rounded-xl border border-input bg-background px-3 text-sm"
+        >
+          {CLIENT_ROLES.map((r) => (
+            <option key={r} value={r}>
+              {label(COMPANY_ROLE_LABELS, r)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        A pessoa recebe um e-mail para definir a senha. Pelo Painel dá para passar do limite de
+        usuários do plano.
+      </p>
+      <ErrorText>{mutation.error?.message}</ErrorText>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" loading={mutation.isPending} disabled={!name.trim() || !email.trim()}>
+          Enviar convite
+        </Button>
+        <Button variant="ghost" onClick={onClose} disabled={mutation.isPending}>
+          Cancelar
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function UserRow({
+  company,
+  user: u,
+  canManage,
+}: {
+  company: CompanyDetail;
+  user: CompanyUser;
+  canManage: boolean;
+}) {
+  const client = useQueryClient();
+  const st = u.status ? USER_STATUS[u.status] : undefined;
+  const inactive = u.status === "inactive" || u.status === "suspended";
+  const done = () => invalidateCompany(client, company.id);
+  const update = useMutation({
+    mutationFn: (change: { role?: ClientRole; status?: "active" | "inactive" }) =>
+      partnersApi.updateCompanyUser(company.id, u.id, change),
+    onSuccess: done,
+  });
+  const owner = useMutation({
+    mutationFn: () => partnersApi.setCompanyOwner(company.id, u.id),
+    onSuccess: done,
+  });
+  const busy = update.isPending || owner.isPending;
+  const error = update.error ?? owner.error;
+  const canBeOwner =
+    canManage && !u.is_owner && !inactive && (u.role === "manager" || u.role === "admin");
+
+  return (
+    <li className="space-y-2 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <p className="flex flex-wrap items-center gap-2 truncate text-sm font-medium">
+            {u.full_name || u.email}
+            {u.is_owner && (
+              <Badge tone="success">
+                <Crown className="size-3" aria-hidden="true" /> Dono
+              </Badge>
+            )}
+          </p>
+          <p className="truncate text-xs text-muted-foreground">{u.email}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {canManage && !u.is_owner ? (
+            <>
+              <label className="sr-only" htmlFor={`papel-${u.id}`}>
+                Papel de {u.full_name || u.email}
+              </label>
+              <select
+                id={`papel-${u.id}`}
+                value={u.role}
+                disabled={busy}
+                onChange={(e) => update.mutate({ role: e.target.value as ClientRole })}
+                className="min-h-11 rounded-xl border border-input bg-background px-3 text-sm"
+              >
+                {u.role === "admin" && (
+                  <option value="admin" disabled>
+                    {label(COMPANY_ROLE_LABELS, "admin")}
+                  </option>
+                )}
+                {CLIENT_ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {label(COMPANY_ROLE_LABELS, r)}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : (
+            <span className="text-sm text-muted-foreground">
+              {label(COMPANY_ROLE_LABELS, u.role)}
+            </span>
+          )}
+          {st && st.tone !== "success" && <Badge tone={st.tone}>{st.label}</Badge>}
+          {u.pending_invite && <Badge tone="warning">Ainda não entrou</Badge>}
+          {canManage && !u.is_owner && (
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => update.mutate({ status: inactive ? "active" : "inactive" })}
+            >
+              {inactive ? "Reativar" : "Inativar"}
+            </Button>
+          )}
+          {canBeOwner && (
+            <Button variant="ghost" disabled={busy} onClick={() => owner.mutate()}>
+              Tornar dono
+            </Button>
+          )}
+        </div>
+      </div>
+      {error && <ErrorText>{error.message}</ErrorText>}
+      {u.pending_invite && canManage && (
+        <ResendInvite email={u.email} send={() => partnersApi.resendInvite(company.id, u.id)} />
+      )}
+    </li>
+  );
+}
+
+function Users({ company }: { company: CompanyDetail }) {
+  const canManage = useCanManageUsers();
+  const [inviting, setInviting] = useState(false);
   return (
     <Section title="Usuários do cliente" aside={`${formatInt(company.users.length)} no total`}>
       {company.users.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nenhum usuário nesta empresa.</p>
       ) : (
         <ul className="divide-y">
-          {company.users.map((u) => {
-            const st = u.status ? USER_STATUS[u.status] : undefined;
-            return (
-              <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{u.full_name || u.email}</p>
-                  <p className="truncate text-xs text-muted-foreground">{u.email}</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-muted-foreground">
-                    {label(COMPANY_ROLE_LABELS, u.role)}
-                  </span>
-                  {st && st.tone !== "success" && <Badge tone={st.tone}>{st.label}</Badge>}
-                  {u.pending_invite && <Badge tone="warning">Ainda não entrou</Badge>}
-                </div>
-                {u.pending_invite && canInvite && (
-                  <div className="w-full">
-                    <ResendInvite
-                      email={u.email}
-                      send={() => partnersApi.resendInvite(company.id, u.id)}
-                    />
-                  </div>
-                )}
-              </li>
-            );
-          })}
+          {company.users.map((u) => (
+            <UserRow key={u.id} company={company} user={u} canManage={canManage} />
+          ))}
         </ul>
       )}
+      {canManage &&
+        (inviting ? (
+          <InviteUserForm company={company} onClose={() => setInviting(false)} />
+        ) : (
+          <Button variant="outline" className="mt-3" onClick={() => setInviting(true)}>
+            <UserPlus aria-hidden="true" />
+            Convidar pessoa
+          </Button>
+        ))}
       <p className="mt-3 text-xs text-muted-foreground">
-        A equipe do parceiro não aparece aqui: ela entra nos clientes sem ocupar vaga do plano.
+        Gestores só são criados, alterados e inativados por aqui. O dono do workspace é o gestor que
+        ninguém do cliente supera: para inativá-lo, torne outro gestor dono antes. A equipe do
+        parceiro não aparece aqui: ela entra nos clientes sem ocupar vaga do plano.
       </p>
     </Section>
   );
@@ -279,7 +462,8 @@ function PlanActions({ company }: { company: CompanyDetail }) {
   );
 }
 
-/** Suspender ou reativar à mão. Quem pode: dono ou administrador do parceiro (a equipe AG3 usa o Django Admin). */
+/** Suspender ou reativar à mão (= inativar o workspace, plano de papéis D10). Quem pode: dono ou administrador do
+ * parceiro; na equipe AG3, o N3 e o admin global. */
 function StatusActions({ company }: { company: CompanyDetail }) {
   const panel = usePanel();
   const client = useQueryClient();
@@ -303,11 +487,12 @@ function StatusActions({ company }: { company: CompanyDetail }) {
   const error = mutation.error;
   const conflict = error instanceof ApiError && error.status === 409;
 
-  if (!panel.can_admin_workspaces) {
+  // parceiro dono/admin; na AG3, N3 e admin global (plano de papéis, A4). Servidor antigo: a regra de antes.
+  if (!(panel.can_suspend ?? panel.can_admin_workspaces)) {
     return (
       <p className="text-sm text-muted-foreground">
         {panel.kind === "ag3"
-          ? "Clientes diretos são suspensos e reativados pela equipe AG3 no Django Admin."
+          ? "Na equipe AG3, só o N3 e o admin global suspendem ou reativam o cliente."
           : "Só o dono ou um administrador do parceiro suspende ou reativa o cliente."}
       </p>
     );

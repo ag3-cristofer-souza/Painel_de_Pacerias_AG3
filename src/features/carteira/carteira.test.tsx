@@ -34,6 +34,10 @@ vi.mock("@/api/partners", () => ({
     company: vi.fn(),
     setCompanyStatus: vi.fn(),
     setCompanyPlan: vi.fn(),
+    createCompanyUser: vi.fn(),
+    updateCompanyUser: vi.fn(),
+    setCompanyOwner: vi.fn(),
+    resendInvite: vi.fn(),
   },
 }));
 
@@ -73,6 +77,9 @@ beforeEach(() => {
   vi.mocked(partnersApi.company).mockReset().mockResolvedValue(detalhe());
   vi.mocked(partnersApi.setCompanyStatus).mockReset();
   vi.mocked(partnersApi.setCompanyPlan).mockReset();
+  vi.mocked(partnersApi.createCompanyUser).mockReset();
+  vi.mocked(partnersApi.updateCompanyUser).mockReset();
+  vi.mocked(partnersApi.setCompanyOwner).mockReset();
   setToken("ag3s_teste");
 });
 
@@ -136,7 +143,7 @@ describe("cliente", () => {
     expect(screen.getByText("out/2026")).toBeInTheDocument();
     expect(screen.getByText("Ana Admin")).toBeInTheDocument();
     expect(screen.getByText("Inativo")).toBeInTheDocument();
-    expect(screen.getByText("Operador")).toBeInTheDocument();
+    expect(screen.getByLabelText("Papel de Beto")).toHaveValue("operator"); // dono do parceiro: papel editável
   });
 
   it("dono suspende com motivo e a tela passa a mostrar o cliente suspenso", async () => {
@@ -254,5 +261,120 @@ describe("cliente", () => {
     vi.mocked(partnersApi.company).mockRejectedValue(new ApiError(404, "Empresa não encontrada"));
     renderApp("/clientes/outro");
     expect(await screen.findByRole("alert")).toHaveTextContent("não está na sua carteira");
+  });
+});
+
+describe("usuários do cliente pelo Painel (plano de papéis, onda 2)", () => {
+  const comDono = () =>
+    detalhe({
+      owner_user_id: "u3",
+      users: [
+        {
+          id: "u3",
+          full_name: "Gil Gestor",
+          email: "gil@loja.com",
+          role: "manager",
+          status: "active",
+          is_owner: true,
+        },
+        {
+          id: "u4",
+          full_name: "Rita",
+          email: "rita@loja.com",
+          role: "manager",
+          status: "active",
+          is_owner: false,
+        },
+        {
+          id: "u2",
+          full_name: "Beto",
+          email: "beto@loja.com",
+          role: "operator",
+          status: "inactive",
+          is_owner: false,
+        },
+      ],
+    });
+
+  it("convida gestor por e-mail", async () => {
+    vi.mocked(partnersApi.createCompanyUser).mockResolvedValue({
+      id: "u5",
+      full_name: "Nova",
+      email: "nova@loja.com",
+      role: "manager",
+      pending_invite: true,
+      is_owner: false,
+    });
+    renderApp("/clientes/c1");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Convidar pessoa" }));
+    const form = screen.getByRole("form", { name: "Convidar pessoa do cliente" });
+    await user.type(within(form).getByLabelText("Nome"), "Nova");
+    await user.type(within(form).getByLabelText("E-mail"), "nova@loja.com");
+    await user.selectOptions(within(form).getByLabelText("Papel"), "manager");
+    await user.click(within(form).getByRole("button", { name: "Enviar convite" }));
+    await waitFor(() =>
+      expect(partnersApi.createCompanyUser).toHaveBeenCalledWith("c1", {
+        full_name: "Nova",
+        email: "nova@loja.com",
+        role: "manager",
+      })
+    );
+  });
+
+  it("dono marcado e protegido; os outros mudam de papel, inativam e viram dono", async () => {
+    vi.mocked(partnersApi.company).mockResolvedValue(comDono());
+    vi.mocked(partnersApi.updateCompanyUser).mockResolvedValue(comDono().users[2]!);
+    vi.mocked(partnersApi.setCompanyOwner).mockResolvedValue(comDono().users[1]!);
+    renderApp("/clientes/c1");
+    const user = userEvent.setup();
+    const gil = (await screen.findByText("gil@loja.com")).closest("li") as HTMLElement;
+    expect(within(gil).getByText("Dono")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Papel de Gil Gestor")).not.toBeInTheDocument(); // dono: papel travado
+    expect(within(gil).queryByRole("button", { name: "Inativar" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Reativar" }));
+    await waitFor(() =>
+      expect(partnersApi.updateCompanyUser).toHaveBeenCalledWith("c1", "u2", { status: "active" })
+    );
+    await user.selectOptions(screen.getByLabelText("Papel de Rita"), "operator");
+    await waitFor(() =>
+      expect(partnersApi.updateCompanyUser).toHaveBeenCalledWith("c1", "u4", { role: "operator" })
+    );
+    const tornarDono = screen.getAllByRole("button", { name: "Tornar dono" });
+    expect(tornarDono).toHaveLength(1); // só a gestora ativa que não é dona
+    await user.click(tornarDono[0]!);
+    await waitFor(() => expect(partnersApi.setCompanyOwner).toHaveBeenCalledWith("c1", "u4"));
+  });
+
+  it("viewer do parceiro só olha", async () => {
+    vi.mocked(partnersApi.me).mockResolvedValue(
+      partnerPanel({ member_role: "viewer", can_admin_workspaces: false, can_manage_users: false })
+    );
+    vi.mocked(partnersApi.company).mockResolvedValue(comDono());
+    renderApp("/clientes/c1");
+    expect(await screen.findByText("Rita")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Convidar pessoa" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Inativar" })).not.toBeInTheDocument();
+  });
+
+  it("equipe AG3: o N3 suspende o cliente direto; o N1 só vê a regra", async () => {
+    vi.mocked(partnersApi.me).mockResolvedValue(
+      staffPanel({ support_level: "n3", can_manage_users: true, can_suspend: true })
+    );
+    const { unmount } = renderApp("/clientes/c1");
+    expect(await screen.findByRole("button", { name: "Suspender cliente" })).toBeInTheDocument();
+    unmount();
+
+    vi.mocked(partnersApi.me).mockResolvedValue(
+      staffPanel({ support_level: "n1", can_manage_users: true, can_suspend: false })
+    );
+    renderApp("/clientes/c1");
+    expect(
+      await screen.findByText(
+        "Na equipe AG3, só o N3 e o admin global suspendem ou reativam o cliente."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Convidar pessoa" })).toBeInTheDocument();
   });
 });

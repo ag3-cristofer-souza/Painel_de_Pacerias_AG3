@@ -32,6 +32,13 @@ const panelSchema = z.object({
   can_admin_workspaces: z.boolean(),
   /** "Novo workspace": dono/admin do parceiro ou admin global da AG3 (cliente direto, adendo kh). */
   can_create_workspaces: z.boolean().optional(),
+  /**
+   * Mexer nos usuários do cliente — gestores só por aqui (plano de papéis, onda 2): parceiro dono/admin; equipe AG3
+   * N1–N3 e admin global. Ausente em servidor antigo.
+   */
+  can_manage_users: z.boolean().optional(),
+  /** Suspender e reativar o cliente: parceiro dono/admin; na AG3, N3 e admin global. Ausente em servidor antigo. */
+  can_suspend: z.boolean().optional(),
   /** Planos que se pode dar ao cliente novo: os do contrato (parceiro) ou o catálogo (admin global da AG3). */
   allowed_plans: z.array(z.object({ key: z.string(), name: z.string() })).optional(),
   /** Termo do Painel de Parcerias ainda não aceito (adendo mi); esparso. */
@@ -131,20 +138,24 @@ const portfolioCompanySchema = z.object({
   health: healthSchema.optional(),
 });
 
+const companyUserSchema = z.object({
+  id: z.string(),
+  full_name: z.string(),
+  email: z.string(),
+  role: z.string(),
+  status: z.string().optional(),
+  /** Ainda não entrou (convite pendente): mostra "Reenviar convite". Ausente em servidor antigo. */
+  pending_invite: z.boolean().optional(),
+  /** Dono do workspace (plano de papéis, D6). Ausente em servidor antigo. */
+  is_owner: z.boolean().optional(),
+});
+
 const companyDetailSchema = portfolioCompanySchema.extend({
   /** Retrato de cada mês (o mais recente primeiro), até 12. */
   history: z.array(usageSchema.extend({ month: z.string() })),
-  users: z.array(
-    z.object({
-      id: z.string(),
-      full_name: z.string(),
-      email: z.string(),
-      role: z.string(),
-      status: z.string().optional(),
-      /** Ainda não entrou (convite pendente): mostra "Reenviar convite". Ausente em servidor antigo. */
-      pending_invite: z.boolean().optional(),
-    })
-  ),
+  users: z.array(companyUserSchema),
+  /** Dono do workspace (plano de papéis, D6); ausente sem dono definido. */
+  owner_user_id: z.string().optional(),
   /** Alertas ativos do cliente (abertos e já vistos). */
   alerts: z.array(alertSchema).optional(),
   /** Painel do cliente já nesta empresa ("Entrar no workspace"); só vem para quem entra nela como admin. */
@@ -155,6 +166,9 @@ export type Usage = z.infer<typeof usageSchema>;
 export type Plan = z.infer<typeof planSchema>;
 export type PortfolioCompany = z.infer<typeof portfolioCompanySchema>;
 export type CompanyDetail = z.infer<typeof companyDetailSchema>;
+export type CompanyUser = z.infer<typeof companyUserSchema>;
+/** Papéis do cliente pelo Painel: o admin deixou de ser papel do cliente (plano de papéis, D1). */
+export type ClientRole = "manager" | "operator";
 
 export interface PortfolioQuery {
   search?: string;
@@ -221,6 +235,43 @@ export const partnersApi = {
         `/partners/companies/${encodeURIComponent(id)}`,
         z.object({ data: portfolioCompanySchema }),
         { plan_key: planKey }
+      )
+    ).data,
+
+  /** Pessoa nova no cliente (gestor ou operador), convidada por e-mail; pode passar do limite do plano. */
+  createCompanyUser: async (
+    companyId: string,
+    input: { email: string; full_name: string; role: ClientRole }
+  ): Promise<CompanyUser> =>
+    (
+      await api.post(
+        `/partners/companies/${encodeURIComponent(companyId)}/users`,
+        z.object({ data: companyUserSchema }),
+        input
+      )
+    ).data,
+
+  /** Papel, inativar/reativar (nada se exclui) ou nome de um usuário do cliente. */
+  updateCompanyUser: async (
+    companyId: string,
+    userId: string,
+    change: { role?: ClientRole; status?: "active" | "inactive"; full_name?: string }
+  ): Promise<CompanyUser> =>
+    (
+      await api.patch(
+        `/partners/companies/${encodeURIComponent(companyId)}/users/${encodeURIComponent(userId)}`,
+        z.object({ data: companyUserSchema }),
+        change
+      )
+    ).data,
+
+  /** Dono do workspace: um gestor ativo do cliente. */
+  setCompanyOwner: async (companyId: string, userId: string): Promise<CompanyUser> =>
+    (
+      await api.put(
+        `/partners/companies/${encodeURIComponent(companyId)}/owner`,
+        z.object({ data: companyUserSchema }),
+        { user_id: userId }
       )
     ).data,
 
