@@ -4,6 +4,7 @@ import { ApiError } from "@/api/client";
 import { AlertasPage } from "@/features/alertas/AlertasPage";
 import { ConfigurarAlertasPage } from "@/features/alertas/ConfigurarAlertasPage";
 import { AtrasadosPage } from "@/features/atrasados/AtrasadosPage";
+import { CustosPage } from "@/features/custos/CustosPage";
 import { AuthProvider } from "@/features/auth/AuthProvider";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { BrandProvider } from "@/features/marca/BrandProvider";
@@ -53,6 +54,7 @@ export function AppRoutes() {
             <Route path="/alertas" element={<AlertasPage />} />
             <Route path="/alertas/configurar" element={<ConfigurarAlertasPage />} />
             <Route path="/atrasados" element={<AtrasadosPage />} />
+            <Route path="/custos" element={<CustosPage />} />
             <Route path="/mensalidade/:id" element={<MensalidadePage />} />
             <Route path="/novo-workspace" element={<NovoWorkspacePage />} />
             <Route path="/equipe" element={<EquipePage />} />

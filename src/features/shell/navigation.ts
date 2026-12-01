@@ -5,6 +5,7 @@ import {
   BookOpen,
   Building2,
   CirclePlus,
+  DollarSign,
   Gauge,
   ScrollText,
   LifeBuoy,
@@ -25,6 +26,9 @@ export interface NavItem {
 }
 
 const always = () => true;
+/** Financeiro da AG3 (D19, adendo mu): no Painel, só custos, mensalidade e a situação dos clientes. */
+export const isFinance = (p: Panel) => p.kind === "ag3" && p.support_level === "financeiro";
+const notFinance = (p: Panel) => !isFinance(p);
 /** D27: o dono e os administradores do parceiro, e a equipe AG3. */
 export const canSeeAudit = (p: Panel) =>
   p.kind === "ag3" || p.member_role === "owner" || p.member_role === "admin";
@@ -33,10 +37,12 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/", label: "Carteira", icon: Building2, visible: always },
   // o dashboard do Django Admin, só para a equipe AG3 (adendo lz)
   { to: "/visao-ag3", label: "Visão AG3", icon: Gauge, visible: (p) => p.kind === "ag3" },
-  { to: "/chamados", label: "Chamados", icon: LifeBuoy, visible: canHandleTickets },
-  { to: "/relatorios-sla", label: "Relatórios de SLA", icon: BarChart3, visible: always },
-  { to: "/alertas", label: "Alertas", icon: BellRing, visible: always },
+  { to: "/chamados", label: "Chamados", icon: LifeBuoy, visible: (p) => notFinance(p) && canHandleTickets(p) },
+  { to: "/relatorios-sla", label: "Relatórios de SLA", icon: BarChart3, visible: notFinance },
+  { to: "/alertas", label: "Alertas", icon: BellRing, visible: notFinance },
   { to: "/atrasados", label: "Mensalidades em atraso", icon: AlarmClock, visible: always },
+  // custos de todos os clientes: N3, financeiro e admin global (onda 7, adendo mu)
+  { to: "/custos", label: "Custos", icon: DollarSign, visible: (p) => p.can_see_costs === true },
   {
     to: "/novo-workspace",
     label: "Novo workspace",
@@ -46,8 +52,8 @@ export const NAV_ITEMS: NavItem[] = [
   },
   { to: "/equipe", label: "Equipe", icon: Users, visible: (p) => p.kind === "partner" },
   { to: "/marca", label: "Marca", icon: Palette, visible: (p) => p.kind === "partner" },
-  { to: "/auditoria", label: "Auditoria", icon: ScrollText, visible: canSeeAudit },
-  { to: "/artigos", label: "Artigos de ajuda", icon: BookOpen, visible: always },
+  { to: "/auditoria", label: "Auditoria", icon: ScrollText, visible: (p) => notFinance(p) && canSeeAudit(p) },
+  { to: "/artigos", label: "Artigos de ajuda", icon: BookOpen, visible: notFinance },
   { to: "/conta", label: "Minha conta", icon: UserRound, visible: always },
 ];
 
