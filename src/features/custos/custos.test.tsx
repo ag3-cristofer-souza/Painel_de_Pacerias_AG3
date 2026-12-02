@@ -84,6 +84,17 @@ describe("Custos (onda 7, adendo mu)", () => {
     expect(screen.getByRole("navigation", { name: "Menu" })).toHaveTextContent("Chamados");
   });
 
+  it("o consumo na chave própria dos clientes aparece à parte, fora do total (onda 7a, adendo na)", async () => {
+    vi.mocked(partnersApi.me).mockResolvedValue(
+      staffPanel({ support_level: "financeiro", can_see_costs: true })
+    );
+    vi.mocked(costsApi.summary).mockResolvedValue({ ...resumo, client_paid_cost: 4 });
+    renderApp("/custos");
+    expect(await screen.findByText(/Consumo na chave própria dos clientes/)).toHaveTextContent(
+      /US\$\s*4,00.*R\$\s*20,00.*quem paga é o cliente/
+    );
+  });
+
   it("N1 e parceiro não veem a tela", async () => {
     for (const panel of [
       staffPanel({ support_level: "n1", can_see_costs: false }),

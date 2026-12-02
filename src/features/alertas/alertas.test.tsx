@@ -234,4 +234,71 @@ describe("alertas", () => {
     expect(screen.getByText("Envio bloqueado")).toBeInTheDocument();
     expect(screen.queryByText("Canal instável")).not.toBeInTheDocument();
   });
+
+  it("divide alertas graves e de atenção em seções recolhíveis", async () => {
+    vi.mocked(alertsApi.list).mockResolvedValue({
+      data: [
+        alerta({
+          id: "a1",
+          kind: "meta_restricted",
+          kind_label: "Conta Meta com envio restrito",
+          severity: "danger",
+          title: "Envio Meta bloqueado",
+        }),
+        alerta({
+          id: "a2",
+          kind: "no_access",
+          kind_label: "Sem acesso",
+          severity: "warning",
+          title: "Sem acesso há 7 dias",
+        }),
+      ],
+      count: 2,
+    });
+
+    renderApp("/alertas");
+    const user = userEvent.setup();
+
+    const gravesToggle = await screen.findByRole("button", { name: /Graves/ });
+    const atencaoToggle = screen.getByRole("button", { name: /Atenção/ });
+    expect(gravesToggle).toHaveAttribute("aria-expanded", "true");
+    expect(atencaoToggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Envio Meta bloqueado")).toBeInTheDocument();
+    expect(screen.getByText("Sem acesso há 7 dias")).toBeInTheDocument();
+
+    await user.click(gravesToggle);
+    expect(gravesToggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Envio Meta bloqueado")).not.toBeInTheDocument();
+    expect(screen.getByText("Sem acesso há 7 dias")).toBeInTheDocument();
+
+    await user.click(gravesToggle);
+    expect(gravesToggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Envio Meta bloqueado")).toBeInTheDocument();
+  });
+
+  it("limita grupos grandes aos primeiros 5 alertas e expande com Mostrar mais", async () => {
+    const items = Array.from({ length: 7 }, (_, i) =>
+      alerta({
+        id: `a${i + 1}`,
+        company_id: `c${i + 1}`,
+        company_name: `Empresa ${i + 1}`,
+        title: `Canal ${i + 1} desconectado`,
+      })
+    );
+    vi.mocked(alertsApi.list).mockResolvedValue({ data: items, count: 7 });
+
+    renderApp("/alertas");
+    const user = userEvent.setup();
+
+    expect(await screen.findByText("Canal 1 desconectado")).toBeInTheDocument();
+    expect(screen.getByText("Canal 5 desconectado")).toBeInTheDocument();
+    expect(screen.queryByText("Canal 6 desconectado")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Mostrar mais 2 alertas" }));
+    expect(screen.getByText("Canal 6 desconectado")).toBeInTheDocument();
+    expect(screen.getByText("Canal 7 desconectado")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Mostrar menos" }));
+    expect(screen.queryByText("Canal 6 desconectado")).not.toBeInTheDocument();
+  });
 });

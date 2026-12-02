@@ -37,7 +37,12 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/", label: "Carteira", icon: Building2, visible: always },
   // o dashboard do Django Admin, só para a equipe AG3 (adendo lz)
   { to: "/visao-ag3", label: "Visão AG3", icon: Gauge, visible: (p) => p.kind === "ag3" },
-  { to: "/chamados", label: "Chamados", icon: LifeBuoy, visible: (p) => notFinance(p) && canHandleTickets(p) },
+  {
+    to: "/chamados",
+    label: "Chamados",
+    icon: LifeBuoy,
+    visible: (p) => notFinance(p) && canHandleTickets(p),
+  },
   { to: "/relatorios-sla", label: "Relatórios de SLA", icon: BarChart3, visible: notFinance },
   { to: "/alertas", label: "Alertas", icon: BellRing, visible: notFinance },
   { to: "/atrasados", label: "Mensalidades em atraso", icon: AlarmClock, visible: always },
@@ -52,7 +57,12 @@ export const NAV_ITEMS: NavItem[] = [
   },
   { to: "/equipe", label: "Equipe", icon: Users, visible: (p) => p.kind === "partner" },
   { to: "/marca", label: "Marca", icon: Palette, visible: (p) => p.kind === "partner" },
-  { to: "/auditoria", label: "Auditoria", icon: ScrollText, visible: (p) => notFinance(p) && canSeeAudit(p) },
+  {
+    to: "/auditoria",
+    label: "Auditoria",
+    icon: ScrollText,
+    visible: (p) => notFinance(p) && canSeeAudit(p),
+  },
   { to: "/artigos", label: "Artigos de ajuda", icon: BookOpen, visible: notFinance },
   { to: "/conta", label: "Minha conta", icon: UserRound, visible: always },
 ];

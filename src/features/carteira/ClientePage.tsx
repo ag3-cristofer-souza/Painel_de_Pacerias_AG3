@@ -502,12 +502,12 @@ function StatusActions({ company }: { company: CompanyDetail }) {
   const error = mutation.error;
   const conflict = error instanceof ApiError && error.status === 409;
 
-  // parceiro dono/admin; na AG3, N3 e admin global (plano de papéis, A4). Servidor antigo: a regra de antes.
+  // parceiro dono/admin; na AG3, N3, financeiro e admin global (plano de papéis, A4). Servidor antigo: a regra de antes.
   if (!(panel.can_suspend ?? panel.can_admin_workspaces)) {
     return (
       <p className="text-sm text-muted-foreground">
         {panel.kind === "ag3"
-          ? "Na equipe AG3, só o N3 e o admin global suspendem ou reativam o cliente."
+          ? "Na equipe AG3, só o N3, o financeiro e o admin global suspendem ou reativam o cliente."
           : "Só o dono ou um administrador do parceiro suspende ou reativa o cliente."}
       </p>
     );

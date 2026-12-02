@@ -26,6 +26,8 @@ import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { ErrorText } from "@/ui/feedback";
 
+const GROUP_PREVIEW_LIMIT = 5;
+
 const KIND_ICONS: Record<string, LucideIcon> = {
   channel_down: WifiOff,
   meta_restricted: ShieldAlert,
@@ -166,7 +168,6 @@ interface AlertGroup {
   kind: string;
   label: string;
   alerts: Alert[];
-  hasDanger: boolean;
   openCount: number;
   companyCount: number;
   allResolved: boolean;
@@ -186,15 +187,13 @@ function groupByKind(alerts: Alert[]): AlertGroup[] {
   const groups: AlertGroup[] = [];
   for (const [kind, items] of map.entries()) {
     const label = items[0]?.kind_label || kind;
-    const hasDanger = items.some((a) => a.severity === "danger");
     const openCount = items.filter((a) => a.state === "open").length;
     const companyCount = new Set(items.map((a) => a.company_id)).size;
     const allResolved = items.every((a) => a.state === "resolved");
-    groups.push({ kind, label, alerts: items, hasDanger, openCount, companyCount, allResolved });
+    groups.push({ kind, label, alerts: items, openCount, companyCount, allResolved });
   }
 
   groups.sort((a, b) => {
-    if (a.hasDanger !== b.hasDanger) return a.hasDanger ? -1 : 1;
     const aHasOpen = a.openCount > 0;
     const bHasOpen = b.openCount > 0;
     if (aHasOpen !== bHasOpen) return aHasOpen ? -1 : 1;
@@ -202,6 +201,67 @@ function groupByKind(alerts: Alert[]): AlertGroup[] {
   });
 
   return groups;
+}
+
+type SeverityKey = "danger" | "warning";
+
+const SEVERITY_META: Record<
+  SeverityKey,
+  {
+    label: string;
+    icon: LucideIcon;
+    border: string;
+    header: string;
+    iconBox: string;
+    countPill: string;
+  }
+> = {
+  danger: {
+    label: "Graves",
+    icon: ShieldAlert,
+    border: "border-destructive/30",
+    header: "bg-destructive/[0.06] hover:bg-destructive/[0.1]",
+    iconBox: "bg-destructive/15 text-destructive",
+    countPill: "bg-destructive/15 text-destructive",
+  },
+  warning: {
+    label: "Atenção",
+    icon: AlertTriangle,
+    border: "border-warning/30",
+    header: "bg-warning/[0.06] hover:bg-warning/[0.1]",
+    iconBox: "bg-warning/15 text-warning",
+    countPill: "bg-warning/15 text-warning",
+  },
+};
+
+interface SeverityBucket {
+  severity: SeverityKey;
+  total: number;
+  openCount: number;
+  allResolved: boolean;
+  groups: AlertGroup[];
+}
+
+function buildSeverityBuckets(alerts: Alert[]): SeverityBucket[] {
+  const dangerAlerts = alerts.filter((a) => a.severity === "danger");
+  const warningAlerts = alerts.filter((a) => a.severity !== "danger");
+  const buckets: SeverityBucket[] = [];
+
+  for (const [severity, items] of [
+    ["danger", dangerAlerts],
+    ["warning", warningAlerts],
+  ] as const) {
+    if (items.length === 0) continue;
+    buckets.push({
+      severity,
+      total: items.length,
+      openCount: items.filter((a) => a.state === "open").length,
+      allResolved: items.every((a) => a.state === "resolved"),
+      groups: groupByKind(items),
+    });
+  }
+
+  return buckets;
 }
 
 /**
@@ -217,7 +277,9 @@ export function AlertList({
   showCompany: boolean;
   grouped?: boolean;
 }) {
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [collapsedSeverities, setCollapsedSeverities] = useState<Record<string, boolean>>({});
+  const [collapsedKinds, setCollapsedKinds] = useState<Record<string, boolean>>({});
+  const [expandedLists, setExpandedLists] = useState<Record<string, boolean>>({});
 
   if (!grouped) {
     return (
@@ -229,111 +291,252 @@ export function AlertList({
     );
   }
 
-  const groups = groupByKind(alerts);
-  const allCollapsed = groups.length > 0 && groups.every((g) => Boolean(collapsed[g.kind]));
+  const buckets = buildSeverityBuckets(alerts);
+  const totalGroups = buckets.reduce((sum, b) => sum + b.groups.length, 0);
+  const showToggleAll = buckets.length >= 2 || totalGroups >= 2;
+
+  const isAllCollapsed =
+    buckets.length >= 2
+      ? buckets.every((b) => Boolean(collapsedSeverities[b.severity]))
+      : buckets.length === 1 &&
+        (Boolean(collapsedSeverities[buckets[0]!.severity]) ||
+          buckets[0]!.groups.every((g) =>
+            Boolean(collapsedKinds[`${buckets[0]!.severity}:${g.kind}`])
+          ));
 
   const toggleAll = () => {
+    if (isAllCollapsed) {
+      setCollapsedSeverities({});
+      setCollapsedKinds({});
+      return;
+    }
+    if (buckets.length >= 2) {
+      const next: Record<string, boolean> = {};
+      for (const b of buckets) next[b.severity] = true;
+      setCollapsedSeverities(next);
+      return;
+    }
+    const onlyBucket = buckets[0];
+    if (!onlyBucket) return;
     const next: Record<string, boolean> = {};
-    for (const g of groups) next[g.kind] = !allCollapsed;
-    setCollapsed(next);
+    for (const g of onlyBucket.groups) next[`${onlyBucket.severity}:${g.kind}`] = true;
+    setCollapsedKinds(next);
   };
 
   return (
     <div className="space-y-4">
-      {groups.length >= 2 && (
+      {showToggleAll && (
         <div className="flex justify-end">
           <button
             type="button"
             onClick={toggleAll}
             className="text-xs font-medium text-primary hover:underline"
           >
-            {allCollapsed ? "Expandir grupos" : "Recolher grupos"}
+            {isAllCollapsed ? "Expandir tudo" : "Recolher tudo"}
           </button>
         </div>
       )}
 
-      {groups.map((group) => {
-        const isCollapsed = Boolean(collapsed[group.kind]);
-        const Icon = kindIcon(group.kind);
-        const hasOpenDanger = group.alerts.some(
-          (a) => a.state === "open" && a.severity === "danger"
-        );
-        const activeGroupTone = hasOpenDanger ? "danger" : "warning";
-        const isNeutral = group.allResolved || group.openCount === 0;
-
-        const sectionAccent = isNeutral
-          ? "border-border/60"
-          : hasOpenDanger
-            ? "border-border/60 border-l-4 border-l-destructive"
-            : "border-border/60 border-l-4 border-l-warning";
-
-        const iconBoxClass = isNeutral
-          ? "bg-muted text-muted-foreground"
-          : hasOpenDanger
-            ? "bg-destructive/10 text-destructive"
-            : "bg-warning/15 text-warning";
+      {buckets.map((bucket) => {
+        const meta = SEVERITY_META[bucket.severity];
+        const SevIcon = meta.icon;
+        const isSeverityCollapsed = Boolean(collapsedSeverities[bucket.severity]);
 
         return (
-          <section key={group.kind} className={cn("surface overflow-hidden border", sectionAccent)}>
+          <div
+            key={bucket.severity}
+            className={cn("overflow-hidden rounded-2xl border bg-card/50", meta.border)}
+          >
             <button
               type="button"
-              aria-expanded={!isCollapsed}
-              onClick={() => setCollapsed((prev) => ({ ...prev, [group.kind]: !prev[group.kind] }))}
-              className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted/30"
+              aria-expanded={!isSeverityCollapsed}
+              onClick={() =>
+                setCollapsedSeverities((prev) => ({
+                  ...prev,
+                  [bucket.severity]: !prev[bucket.severity],
+                }))
+              }
+              className={cn(
+                "flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors",
+                meta.header
+              )}
             >
               <div className="flex min-w-0 items-center gap-3">
                 <span
                   aria-hidden="true"
                   className={cn(
                     "flex size-9 shrink-0 items-center justify-center rounded-xl",
-                    iconBoxClass
+                    meta.iconBox
                   )}
                 >
-                  <Icon className="size-4" />
+                  <SevIcon className="size-4" />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="truncate text-sm font-semibold text-foreground">{group.label}</h2>
+                  <h2 className="text-sm font-semibold text-foreground">{meta.label}</h2>
                   <p className="text-xs text-muted-foreground">
-                    {formatInt(group.alerts.length)}{" "}
-                    {group.alerts.length === 1 ? "alerta" : "alertas"}
-                    {showCompany && group.companyCount > 0
-                      ? ` · ${formatInt(group.companyCount)} ${group.companyCount === 1 ? "cliente" : "clientes"}`
-                      : ""}
+                    {formatInt(bucket.total)} {bucket.total === 1 ? "alerta" : "alertas"} ·{" "}
+                    {formatInt(bucket.groups.length)}{" "}
+                    {bucket.groups.length === 1 ? "tipo" : "tipos"}
                   </p>
                 </div>
               </div>
 
               <div className="flex shrink-0 items-center gap-2">
-                {!group.allResolved &&
-                  (group.openCount > 0 ? (
-                    <Badge tone={activeGroupTone} dot>
-                      {formatInt(group.openCount)}{" "}
-                      {group.openCount === 1 ? "pendente" : "pendentes"}
+                {!bucket.allResolved &&
+                  (bucket.openCount > 0 ? (
+                    <Badge tone={bucket.severity} dot>
+                      {formatInt(bucket.openCount)}{" "}
+                      {bucket.openCount === 1 ? "pendente" : "pendentes"}
                     </Badge>
                   ) : (
                     <Badge tone="neutral">Todos vistos</Badge>
                   ))}
-                <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground">
-                  {formatInt(group.alerts.length)}
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums",
+                    meta.countPill
+                  )}
+                >
+                  {formatInt(bucket.total)}
                 </span>
                 <ChevronDown
                   className={cn(
                     "size-4 text-muted-foreground transition-transform",
-                    !isCollapsed && "rotate-180"
+                    !isSeverityCollapsed && "rotate-180"
                   )}
                   aria-hidden="true"
                 />
               </div>
             </button>
 
-            {!isCollapsed && (
-              <ul className="divide-y divide-border/50 border-t border-border/60">
-                {group.alerts.map((alert) => (
-                  <AlertItem key={alert.id} alert={alert} showCompany={showCompany} inGroup />
-                ))}
-              </ul>
+            {!isSeverityCollapsed && (
+              <div className="space-y-3 bg-background/40 p-3">
+                {bucket.groups.map((group) => {
+                  const groupKey = `${bucket.severity}:${group.kind}`;
+                  const isKindCollapsed = Boolean(collapsedKinds[groupKey]);
+                  const isListExpanded = Boolean(expandedLists[groupKey]);
+                  const Icon = kindIcon(group.kind);
+                  const isNeutral = group.allResolved || group.openCount === 0;
+                  const activeGroupTone = bucket.severity;
+
+                  const sectionAccent = isNeutral
+                    ? "border-border/60"
+                    : bucket.severity === "danger"
+                      ? "border-border/60 border-l-4 border-l-destructive"
+                      : "border-border/60 border-l-4 border-l-warning";
+
+                  const iconBoxClass = isNeutral
+                    ? "bg-muted text-muted-foreground"
+                    : bucket.severity === "danger"
+                      ? "bg-destructive/10 text-destructive"
+                      : "bg-warning/15 text-warning";
+
+                  const hasOverflow = group.alerts.length > GROUP_PREVIEW_LIMIT;
+                  const visibleAlerts =
+                    hasOverflow && !isListExpanded
+                      ? group.alerts.slice(0, GROUP_PREVIEW_LIMIT)
+                      : group.alerts;
+                  const remaining = group.alerts.length - GROUP_PREVIEW_LIMIT;
+
+                  return (
+                    <section
+                      key={groupKey}
+                      className={cn("surface overflow-hidden border", sectionAccent)}
+                    >
+                      <button
+                        type="button"
+                        aria-expanded={!isKindCollapsed}
+                        onClick={() =>
+                          setCollapsedKinds((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }))
+                        }
+                        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/30"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "flex size-9 shrink-0 items-center justify-center rounded-xl",
+                              iconBoxClass
+                            )}
+                          >
+                            <Icon className="size-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <h3 className="truncate text-sm font-semibold text-foreground">
+                              {group.label}
+                            </h3>
+                            <p className="text-xs text-muted-foreground">
+                              {formatInt(group.alerts.length)}{" "}
+                              {group.alerts.length === 1 ? "alerta" : "alertas"}
+                              {showCompany && group.companyCount > 0
+                                ? ` · ${formatInt(group.companyCount)} ${group.companyCount === 1 ? "cliente" : "clientes"}`
+                                : ""}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          {!group.allResolved &&
+                            (group.openCount > 0 ? (
+                              <Badge tone={activeGroupTone} dot>
+                                {formatInt(group.openCount)}{" "}
+                                {group.openCount === 1 ? "pendente" : "pendentes"}
+                              </Badge>
+                            ) : (
+                              <Badge tone="neutral">Todos vistos</Badge>
+                            ))}
+                          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground">
+                            {formatInt(group.alerts.length)}
+                          </span>
+                          <ChevronDown
+                            className={cn(
+                              "size-4 text-muted-foreground transition-transform",
+                              !isKindCollapsed && "rotate-180"
+                            )}
+                            aria-hidden="true"
+                          />
+                        </div>
+                      </button>
+
+                      {!isKindCollapsed && (
+                        <>
+                          <ul className="divide-y divide-border/50 border-t border-border/60">
+                            {visibleAlerts.map((alert) => (
+                              <AlertItem
+                                key={alert.id}
+                                alert={alert}
+                                showCompany={showCompany}
+                                inGroup
+                              />
+                            ))}
+                          </ul>
+
+                          {hasOverflow && (
+                            <div className="border-t border-border/50 bg-muted/20 px-4 py-2 text-center">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedLists((prev) => ({
+                                    ...prev,
+                                    [groupKey]: !prev[groupKey],
+                                  }))
+                                }
+                                className="text-xs font-semibold text-primary hover:underline"
+                              >
+                                {isListExpanded
+                                  ? "Mostrar menos"
+                                  : `Mostrar mais ${formatInt(remaining)} ${remaining === 1 ? "alerta" : "alertas"}`}
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
             )}
-          </section>
+          </div>
         );
       })}
     </div>

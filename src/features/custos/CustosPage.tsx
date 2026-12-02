@@ -139,6 +139,13 @@ export function CustosPage() {
               );
             })}
           </div>
+          {(summary.data.client_paid_cost ?? 0) > 0 && (
+            <p className="text-xs text-muted-foreground">
+              Consumo na chave própria dos clientes: {usd(summary.data.client_paid_cost ?? 0)}
+              {rate ? ` (${brl(summary.data.client_paid_cost ?? 0, rate)})` : ""} — fora do total:
+              quem paga é o cliente.
+            </p>
+          )}
           {summary.data.unpriced_records > 0 && (
             <p className="text-xs text-muted-foreground">
               {formatInt(summary.data.unpriced_records)} registros sem preço ficaram fora do total.

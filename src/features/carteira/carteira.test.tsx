@@ -397,7 +397,7 @@ describe("usuários do cliente pelo Painel (plano de papéis, onda 2)", () => {
     renderApp("/clientes/c1");
     expect(
       await screen.findByText(
-        "Na equipe AG3, só o N3 e o admin global suspendem ou reativam o cliente."
+        "Na equipe AG3, só o N3, o financeiro e o admin global suspendem ou reativam o cliente."
       )
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Convidar pessoa" })).toBeInTheDocument();
