@@ -248,4 +248,69 @@ describe("chamados no Painel de Parcerias (8a)", () => {
     );
     await waitFor(() => expect(screen.queryByLabelText("Transferir para")).not.toBeInTheDocument());
   });
+
+  it("filtra mensagens entre públicas e notas internas", async () => {
+    renderApp("/chamados/t1");
+    const user = userEvent.setup();
+    const conversa = await screen.findByRole("list", { name: "Conversa" });
+    expect(within(conversa).getByText("A tela fica em branco.")).toBeInTheDocument();
+    expect(within(conversa).getByText("Parece cache.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Ao cliente" }));
+    expect(within(conversa).getByText("A tela fica em branco.")).toBeInTheDocument();
+    expect(within(conversa).queryByText("Parece cache.")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Notas" }));
+    expect(within(conversa).queryByText("A tela fica em branco.")).not.toBeInTheDocument();
+    expect(within(conversa).getByText("Parece cache.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Todas" }));
+    expect(within(conversa).getByText("A tela fica em branco.")).toBeInTheDocument();
+    expect(within(conversa).getByText("Parece cache.")).toBeInTheDocument();
+  });
+
+  it("preserva o rascunho da resposta ao trocar a situação e envia com Ctrl+Enter", async () => {
+    vi.mocked(supportApi.update).mockResolvedValue(detail({ status: "in_progress" }));
+    vi.mocked(supportApi.reply).mockResolvedValue(detail().messages[0]!);
+    renderApp("/chamados/t1");
+    const user = userEvent.setup();
+
+    const textarea = await screen.findByLabelText("Mensagem");
+    await user.type(textarea, "Rascunho em andamento");
+
+    await user.selectOptions(screen.getByLabelText(/Situação/), "in_progress");
+    await waitFor(() =>
+      expect(supportApi.update).toHaveBeenCalledWith("t1", { status: "in_progress" })
+    );
+    expect(screen.getByLabelText("Mensagem")).toHaveValue("Rascunho em andamento");
+
+    await user.click(screen.getByLabelText("Mensagem"));
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    await waitFor(() =>
+      expect(supportApi.reply).toHaveBeenCalledWith("t1", {
+        body: "Rascunho em andamento",
+        visibility: "public",
+        files: [],
+      })
+    );
+  });
+
+  it("exibe os prazos de SLA na barra lateral", async () => {
+    vi.mocked(supportApi.get).mockResolvedValue(
+      detail({
+        sla: {
+          first_response_due_at: "2026-11-25T18:00:00Z",
+          resolution_due_at: "2026-11-30T18:00:00Z",
+          paused: false,
+          first_response_breached: true,
+          resolution_breached: false,
+        },
+      })
+    );
+    renderApp("/chamados/t1");
+    expect(await screen.findByText("Prazos (SLA)")).toBeInTheDocument();
+    expect(screen.getByText("1ª resposta")).toBeInTheDocument();
+    expect(screen.getByText(/Estourado/)).toBeInTheDocument();
+    expect(screen.getByText("Resolução")).toBeInTheDocument();
+  });
 });

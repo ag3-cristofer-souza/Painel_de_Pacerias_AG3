@@ -1,4 +1,5 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { partnersApi } from "@/api/partners";
 import { staffApi, type StaffDashboard } from "@/api/staff";
@@ -103,5 +104,16 @@ describe("Visão AG3 (adendo lz)", () => {
     await screen.findByRole("navigation", { name: "Menu" });
     expect(screen.queryByRole("link", { name: "Visão AG3" })).not.toBeInTheDocument();
     expect(staffApi.dashboard).not.toHaveBeenCalled();
+  });
+
+  it("botão Atualizar força novo retrato e exibe versão de saúde", async () => {
+    vi.mocked(partnersApi.me).mockResolvedValue(staffPanel());
+    vi.mocked(staffApi.dashboard).mockResolvedValue(painel(true));
+    renderApp("/visao-ag3");
+    const user = userEvent.setup();
+
+    expect(await screen.findByText("v1")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Atualizar" }));
+    await waitFor(() => expect(staffApi.dashboard).toHaveBeenCalledWith(true));
   });
 });
