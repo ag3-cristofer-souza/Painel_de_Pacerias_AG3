@@ -22,6 +22,7 @@ import { AsaasPanel } from "@/features/asaas/AsaasPanel";
 import { FirstInvoiceCard } from "@/features/asaas/FirstInvoiceCard";
 import { ResendInvite } from "@/features/convite/ResendInvite";
 import { BillingPanel } from "@/features/mensalidade/BillingPanel";
+import { VoiceNumbersPanel } from "@/features/numeros/VoiceNumbersPanel";
 import { formatCost, formatDate, formatInt, formatMinutes, formatMonth } from "@/lib/format";
 import { canHandleTickets } from "@/lib/support";
 import { AuditList } from "@/features/auditoria/AuditList";
@@ -682,6 +683,11 @@ export function ClientePage() {
         {panel.kind === "ag3" && (
           <Section title="Cobrança no Asaas" aside="Só a equipe AG3">
             <AsaasPanel companyId={company.id} />
+          </Section>
+        )}
+        {panel.can_see_costs === true && (
+          <Section title="Números de voz" aside="Só o N3, o financeiro e o admin global">
+            <VoiceNumbersPanel companyId={company.id} />
           </Section>
         )}
         <History company={company} />
