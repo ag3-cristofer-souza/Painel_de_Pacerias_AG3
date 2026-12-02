@@ -132,6 +132,31 @@ describe("carteira", () => {
     expect(await screen.findByText(/Clientes diretos da AG3, sem parceiro/)).toBeInTheDocument();
     expect(await screen.findByText("1 cliente")).toBeInTheDocument();
   });
+
+  it("botão de limpar busca limpa o filtro e refaz a consulta", async () => {
+    renderApp("/");
+    const user = userEvent.setup();
+    const input = await screen.findByLabelText("Buscar cliente");
+    await user.type(input, "azul");
+    await waitFor(() =>
+      expect(partnersApi.portfolio).toHaveBeenLastCalledWith({
+        search: "azul",
+        limit: 50,
+        offset: 0,
+        sort: "health",
+      })
+    );
+    await user.click(screen.getByRole("button", { name: "Limpar busca" }));
+    expect(input).toHaveValue("");
+    await waitFor(() =>
+      expect(partnersApi.portfolio).toHaveBeenLastCalledWith({
+        search: "",
+        limit: 50,
+        offset: 0,
+        sort: "health",
+      })
+    );
+  });
 });
 
 describe("cliente", () => {
