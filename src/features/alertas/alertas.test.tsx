@@ -126,4 +126,112 @@ describe("alertas", () => {
     expect(within(secao).getByText("Canal Vendas desconectado")).toBeInTheDocument();
     expect(within(secao).queryByRole("link", { name: "Loja Azul" })).not.toBeInTheDocument();
   });
+
+  it("agrupa alertas por tipo e permite recolher e expandir cada grupo", async () => {
+    vi.mocked(alertsApi.list).mockResolvedValue({
+      data: [
+        alerta({
+          id: "a1",
+          kind: "meta_restricted",
+          kind_label: "Conta Meta com envio restrito",
+          company_id: "c1",
+          company_name: "Costacont",
+          title: "Conta Meta Costacont: envio bloqueada",
+        }),
+        alerta({
+          id: "a2",
+          kind: "meta_restricted",
+          kind_label: "Conta Meta com envio restrito",
+          company_id: "c2",
+          company_name: "Geon AI",
+          title: "Conta Meta Geon AI: envio bloqueada",
+        }),
+        alerta({
+          id: "a3",
+          kind: "no_access",
+          kind_label: "Sem acesso",
+          severity: "warning",
+          company_id: "c3",
+          company_name: "Loja Verde",
+          title: "Ninguém entra há 10 dias",
+        }),
+      ],
+      count: 3,
+    });
+
+    renderApp("/alertas");
+    const user = userEvent.setup();
+
+    const metaHeading = await screen.findByRole("heading", {
+      name: "Conta Meta com envio restrito",
+    });
+    const metaSection = metaHeading.closest("section") as HTMLElement;
+    expect(within(metaSection).getByText("2 alertas · 2 clientes")).toBeInTheDocument();
+    expect(
+      within(metaSection).getByText("Conta Meta Costacont: envio bloqueada")
+    ).toBeInTheDocument();
+    expect(
+      within(metaSection).getByText("Conta Meta Geon AI: envio bloqueada")
+    ).toBeInTheDocument();
+
+    const semAcessoHeading = screen.getByRole("heading", { name: "Sem acesso" });
+    const semAcessoSection = semAcessoHeading.closest("section") as HTMLElement;
+    expect(within(semAcessoSection).getByText("1 alerta · 1 cliente")).toBeInTheDocument();
+
+    const metaToggle = within(metaSection).getByRole("button", {
+      name: /Conta Meta com envio restrito/,
+    });
+    expect(metaToggle).toHaveAttribute("aria-expanded", "true");
+    await user.click(metaToggle);
+    expect(metaToggle).toHaveAttribute("aria-expanded", "false");
+    expect(
+      within(metaSection).queryByText("Conta Meta Costacont: envio bloqueada")
+    ).not.toBeInTheDocument();
+
+    await user.click(metaToggle);
+    expect(metaToggle).toHaveAttribute("aria-expanded", "true");
+    expect(
+      within(metaSection).getByText("Conta Meta Costacont: envio bloqueada")
+    ).toBeInTheDocument();
+  });
+
+  it("filtra localmente entre não vistos, já vistos e busca por texto", async () => {
+    vi.mocked(alertsApi.list).mockResolvedValue({
+      data: [
+        alerta({
+          id: "a1",
+          state: "open",
+          company_name: "Costacont",
+          title: "Envio bloqueado",
+        }),
+        alerta({
+          id: "a2",
+          state: "acknowledged",
+          company_name: "Geon AI",
+          title: "Canal instável",
+          acknowledged_at: "2026-11-18T16:00:00Z",
+        }),
+      ],
+      count: 2,
+    });
+
+    renderApp("/alertas");
+    const user = userEvent.setup();
+
+    expect(await screen.findByText("Envio bloqueado")).toBeInTheDocument();
+    expect(screen.getByText("Canal instável")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Não vistos" }));
+    expect(screen.getByText("Envio bloqueado")).toBeInTheDocument();
+    expect(screen.queryByText("Canal instável")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Já vistos" }));
+    expect(screen.queryByText("Envio bloqueado")).not.toBeInTheDocument();
+    expect(screen.getByText("Canal instável")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Todos" }));
+    await user.type(screen.getByLabelText("Filtrar alertas"), "Costacont");
+    expect(screen.getByText("Envio bloqueado")).toBeInTheDocument();
+    expect(screen.queryByText("Canal instável")).not.toBeInTheDocument();
+  });
 });
