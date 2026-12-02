@@ -1,8 +1,9 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { partnersApi, type CompanyDetail } from "@/api/partners";
 import { voiceNumbersApi, type NumberRequest } from "@/api/voiceNumbers";
+import { localIsoDate } from "@/lib/format";
 import { setToken } from "@/lib/session";
 import { partnerPanel, renderApp, staffPanel } from "@/test/render";
 
@@ -13,7 +14,7 @@ vi.mock("@/api/asaas", () => ({ asaasApi: { get: vi.fn(() => new Promise(() => {
 vi.mock("@/api/billing", () => ({ billingApi: { get: vi.fn(() => new Promise(() => {})) } }));
 vi.mock("@/api/partners", () => ({
   alertsApi: { list: vi.fn(), acknowledge: vi.fn() },
-  partnersApi: { me: vi.fn(), company: vi.fn() },
+  partnersApi: { me: vi.fn(), company: vi.fn(), setCompanyStatus: vi.fn() },
 }));
 vi.mock("@/api/voiceNumbers", async (orig) => ({
   ...(await orig<typeof import("@/api/voiceNumbers")>()),
@@ -162,5 +163,43 @@ describe("Números de voz no Painel (onda 8, adendo mv)", () => {
       unmount();
     }
     expect(voiceNumbersApi.list).not.toHaveBeenCalled();
+  });
+});
+
+describe("Inativação: números de voz (onda 9, adendo mw)", () => {
+  it("suspender por falta de pagamento manda a opção ao servidor", async () => {
+    vi.mocked(partnersApi.me).mockResolvedValue(
+      staffPanel({ support_level: "financeiro", can_see_costs: true, can_suspend: true })
+    );
+    vi.mocked(partnersApi.setCompanyStatus).mockResolvedValue(loja);
+    const user = userEvent.setup();
+    renderApp("/clientes/c1");
+    await user.click(await screen.findByRole("button", { name: "Suspender cliente" }));
+    await user.type(screen.getByLabelText("Motivo da suspensão"), "boleto vencido");
+    await user.click(screen.getByRole("checkbox", { name: /Por falta de pagamento/ }));
+    await user.click(screen.getByRole("button", { name: "Confirmar suspensão" }));
+    await waitFor(() =>
+      expect(partnersApi.setCompanyStatus).toHaveBeenCalledWith(
+        "c1",
+        "suspended",
+        "boleto vencido",
+        true
+      )
+    );
+  });
+
+  it("cliente suspenso mostra a contagem até os números saírem", async () => {
+    vi.mocked(partnersApi.me).mockResolvedValue(
+      staffPanel({ support_level: "n3", can_see_costs: true, can_suspend: true })
+    );
+    vi.mocked(partnersApi.company).mockResolvedValue({
+      ...loja,
+      plan: { name: "Pro", status: "suspended" },
+      voice_release: { release_on: localIsoDate(3), numbers: ["+5511912340001"] },
+    });
+    renderApp("/clientes/c1");
+    const aviso = await screen.findByText(/Número de voz será liberado em 3 dias/);
+    expect(aviso.closest("div")).toHaveTextContent("+5511912340001");
+    expect(aviso.closest("div")).toHaveTextContent("Reativar antes cancela");
   });
 });

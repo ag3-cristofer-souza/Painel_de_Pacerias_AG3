@@ -187,6 +187,8 @@ const companyDetailSchema = portfolioCompanySchema.extend({
   alerts: z.array(alertSchema).optional(),
   /** Painel do cliente já nesta empresa ("Entrar no workspace"); só vem para quem entra nela como admin. */
   enter_url: z.string().url().optional(),
+  /** Suspenso por falta de pagamento (onda 9, adendo mw): os números de voz saem neste dia se ele seguir suspenso. */
+  voice_release: z.object({ release_on: z.string(), numbers: z.array(z.string()) }).optional(),
 });
 
 export type Usage = z.infer<typeof usageSchema>;
@@ -239,13 +241,16 @@ export const partnersApi = {
     ).data,
 
   /** Suspende ou reativa o cliente (dono ou admin do parceiro). O motivo vai para o histórico da empresa. */
+  /** `nonpayment`: suspensão por falta de pagamento (onda 9): em 5 dias o cliente perde os números de voz. */
   setCompanyStatus: async (
     id: string,
     status: "active" | "suspended",
-    reason?: string
+    reason?: string,
+    nonpayment?: boolean
   ): Promise<PortfolioCompany> => {
-    const body: Record<string, string> = { status };
+    const body: Record<string, string | boolean> = { status };
     if (reason?.trim()) body.reason = reason.trim();
+    if (nonpayment && status === "suspended") body.nonpayment = true;
     return (
       await api.patch(
         `/partners/companies/${encodeURIComponent(id)}`,

@@ -23,7 +23,15 @@ import { FirstInvoiceCard } from "@/features/asaas/FirstInvoiceCard";
 import { ResendInvite } from "@/features/convite/ResendInvite";
 import { BillingPanel } from "@/features/mensalidade/BillingPanel";
 import { VoiceNumbersPanel } from "@/features/numeros/VoiceNumbersPanel";
-import { formatCost, formatDate, formatInt, formatMinutes, formatMonth } from "@/lib/format";
+import {
+  formatCost,
+  formatDate,
+  formatInt,
+  formatMinutes,
+  formatMonth,
+  inDays,
+  localIsoDate,
+} from "@/lib/format";
 import { canHandleTickets } from "@/lib/support";
 import { AuditList } from "@/features/auditoria/AuditList";
 import { canSeeAudit } from "@/features/shell/navigation";
@@ -473,13 +481,17 @@ function StatusActions({ company }: { company: CompanyDetail }) {
   const suspended = company.plan.status === "suspended";
   const [confirming, setConfirming] = useState(false);
   const [reason, setReason] = useState("");
+  const [nonpayment, setNonpayment] = useState(false);
 
   const mutation = useMutation({
     mutationFn: () =>
-      partnersApi.setCompanyStatus(company.id, suspended ? "active" : "suspended", reason),
+      !suspended && nonpayment
+        ? partnersApi.setCompanyStatus(company.id, "suspended", reason, true)
+        : partnersApi.setCompanyStatus(company.id, suspended ? "active" : "suspended", reason),
     onSuccess: async () => {
       setConfirming(false);
       setReason("");
+      setNonpayment(false);
       await Promise.all([
         client.invalidateQueries({ queryKey: ["company", company.id] }),
         client.invalidateQueries({ queryKey: ["portfolio"] }),
@@ -536,6 +548,23 @@ function StatusActions({ company }: { company: CompanyDetail }) {
         required
         hint="Fica no histórico da empresa, com o seu nome."
       />
+      {!suspended && (
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1 accent-primary"
+            checked={nonpayment}
+            onChange={(e) => setNonpayment(e.target.checked)}
+          />
+          <span>
+            Por falta de pagamento
+            <span className="block text-xs text-muted-foreground">
+              O cliente recebe o aviso de que, em 5 dias, os números de voz serão liberados se ele
+              continuar suspenso. Reativar antes cancela.
+            </span>
+          </span>
+        </label>
+      )}
       {error && (
         <ErrorText>
           {error.message}
@@ -557,6 +586,30 @@ function StatusActions({ company }: { company: CompanyDetail }) {
         </Button>
       </div>
     </form>
+  );
+}
+
+/** Onda 9 (adendo mw): a contagem dos 5 dias até os números de voz saírem, enquanto o cliente segue suspenso. */
+function VoiceReleaseNotice({ release }: { release: NonNullable<CompanyDetail["voice_release"]> }) {
+  const days = Math.round(
+    (Date.parse(release.release_on) - Date.parse(localIsoDate())) / 86_400_000
+  );
+  const one = release.numbers.length === 1;
+  return (
+    <div
+      role="status"
+      className="mb-3 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm"
+    >
+      <p className="font-semibold">
+        {one ? "Número de voz" : "Números de voz"} {one ? "será liberado" : "serão liberados"}{" "}
+        {inDays(days)} ({formatDate(release.release_on)})
+      </p>
+      <p className="mt-1 text-muted-foreground">
+        {release.numbers.join(", ")}. Suspenso por falta de pagamento: se continuar assim, o
+        {one ? " número volta" : "s números voltam"} para a Twilio e{one ? " sai" : " saem"} da
+        cobrança. Reativar antes cancela.
+      </p>
+    </div>
   );
 }
 
@@ -675,6 +728,7 @@ export function ClientePage() {
           <PlanActions company={company} />
         </Section>
         <Section title="Situação">
+          {company.voice_release && <VoiceReleaseNotice release={company.voice_release} />}
           <StatusActions company={company} />
         </Section>
         <Section title="Mensalidade">
