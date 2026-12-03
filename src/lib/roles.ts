@@ -11,6 +11,7 @@ export const SUPPORT_LEVEL_LABELS: Record<string, string> = {
   n1: "N1 — clientes diretos",
   n2: "N2 — técnico",
   n3: "N3 — desenvolvimento",
+  financeiro: "Financeiro — custos e cobrança",
 };
 
 /** Em nome de quem a pessoa está no painel: o parceiro, ou a equipe AG3. */

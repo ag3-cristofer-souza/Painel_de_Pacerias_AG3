@@ -56,6 +56,13 @@ export const NAV_ITEMS: NavItem[] = [
     visible: (p) => p.can_create_workspaces ?? p.can_admin_workspaces,
   },
   { to: "/equipe", label: "Equipe", icon: Users, visible: (p) => p.kind === "partner" },
+  // equipe AG3 pelo Painel: só o admin global (adendo nj)
+  {
+    to: "/equipe-ag3",
+    label: "Equipe AG3",
+    icon: Users,
+    visible: (p) => p.can_manage_staff === true,
+  },
   { to: "/marca", label: "Marca", icon: Palette, visible: (p) => p.kind === "partner" },
   {
     to: "/auditoria",

@@ -41,6 +41,8 @@ const panelSchema = z.object({
   can_suspend: z.boolean().optional(),
   /** Tela Custos (todos os clientes): N3, financeiro e admin global da AG3 (onda 7, adendo mu). */
   can_see_costs: z.boolean().optional(),
+  /** Tela "Equipe AG3": só o admin global da AG3 (adendo nj). Ausente em servidor antigo. */
+  can_manage_staff: z.boolean().optional(),
   /** Planos que se pode dar ao cliente novo: os do contrato (parceiro) ou o catálogo (admin global da AG3). */
   allowed_plans: z
     .array(

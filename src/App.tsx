@@ -20,6 +20,7 @@ import { ClientePage } from "@/features/carteira/ClientePage";
 import { ConfiguracaoPage } from "@/features/configuracao/ConfiguracaoPage";
 import { ContaPage } from "@/features/conta/ContaPage";
 import { EquipePage } from "@/features/equipe/EquipePage";
+import { EquipeAG3Page } from "@/features/equipe-ag3/EquipeAG3Page";
 import { MensalidadePage } from "@/features/mensalidade/MensalidadePage";
 import { AppShell, RequireNav } from "@/features/shell/AppShell";
 import { VisaoAG3Page } from "@/features/visao/VisaoAG3Page";
@@ -58,6 +59,7 @@ export function AppRoutes() {
             <Route path="/mensalidade/:id" element={<MensalidadePage />} />
             <Route path="/novo-workspace" element={<NovoWorkspacePage />} />
             <Route path="/equipe" element={<EquipePage />} />
+            <Route path="/equipe-ag3" element={<EquipeAG3Page />} />
             <Route path="/marca" element={<MarcaPage />} />
             <Route path="/auditoria" element={<AuditoriaPage />} />
             <Route path="/artigos" element={<ArtigosPage />} />
