@@ -287,6 +287,54 @@ describe("cliente", () => {
     renderApp("/clientes/outro");
     expect(await screen.findByRole("alert")).toHaveTextContent("não está na sua carteira");
   });
+
+  it("mostra barra de seções e alertas agrupados por severidade e tipo", async () => {
+    vi.mocked(partnersApi.company).mockResolvedValue(
+      detalhe({
+        health: { score: 60, alerts: 2, danger: 1 },
+        alerts: [
+          {
+            id: "a1",
+            company_id: "c1",
+            company_name: "Loja Azul",
+            kind: "channel_down",
+            kind_label: "Canal desconectado",
+            severity: "danger",
+            state: "open",
+            title: "Canal Comercial desconectado",
+            opened_at: "2026-11-24T19:39:00Z",
+            last_seen_at: "2026-11-24T19:39:00Z",
+          },
+          {
+            id: "a2",
+            company_id: "c1",
+            company_name: "Loja Azul",
+            kind: "volume_drop",
+            kind_label: "Queda de uso",
+            severity: "warning",
+            state: "open",
+            title: "Uso caiu 54%",
+            opened_at: "2026-12-03T07:00:00Z",
+            last_seen_at: "2026-12-03T07:00:00Z",
+          },
+        ],
+      })
+    );
+    renderApp("/clientes/c1");
+    const user = userEvent.setup();
+
+    expect(
+      await screen.findByRole("navigation", { name: "Seções do cliente" })
+    ).toBeInTheDocument();
+    const gravesToggle = screen.getByRole("button", { name: /Graves/ });
+    expect(screen.getByRole("button", { name: /Atenção/ })).toBeInTheDocument();
+    expect(screen.getByText("Canal Comercial desconectado")).toBeInTheDocument();
+    expect(screen.getByText("Uso caiu 54%")).toBeInTheDocument();
+
+    await user.click(gravesToggle);
+    expect(screen.queryByText("Canal Comercial desconectado")).not.toBeInTheDocument();
+    expect(screen.getByText("Uso caiu 54%")).toBeInTheDocument();
+  });
 });
 
 describe("usuários do cliente pelo Painel (plano de papéis, onda 2)", () => {

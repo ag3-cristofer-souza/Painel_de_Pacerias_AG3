@@ -1,28 +1,45 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AlertTriangle,
   ArrowLeft,
+  BellRing,
+  Calendar,
+  ChevronDown,
+  CreditCard,
   Crown,
+  DollarSign,
+  History as HistoryIcon,
   Layers,
   LifeBuoy,
-  Loader2,
   LogIn,
   Mail,
+  MessageSquare,
+  Mic,
   PauseCircle,
+  Phone,
   PlayCircle,
+  Receipt,
+  ScrollText,
   Settings2,
+  ShieldAlert,
   UserPlus,
+  Users as UsersIcon,
+  Wifi,
+  type LucideIcon,
 } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError } from "@/api/client";
 import { partnersApi, type ClientRole, type CompanyDetail, type CompanyUser } from "@/api/partners";
-import { usePanel } from "@/features/auth/AuthProvider";
 import { AlertList } from "@/features/alertas/AlertList";
 import { AsaasPanel } from "@/features/asaas/AsaasPanel";
 import { FirstInvoiceCard } from "@/features/asaas/FirstInvoiceCard";
+import { AuditList } from "@/features/auditoria/AuditList";
+import { usePanel } from "@/features/auth/AuthProvider";
 import { ResendInvite } from "@/features/convite/ResendInvite";
 import { BillingPanel } from "@/features/mensalidade/BillingPanel";
 import { VoiceNumbersPanel } from "@/features/numeros/VoiceNumbersPanel";
+import { canSeeAudit } from "@/features/shell/navigation";
 import {
   formatCost,
   formatDate,
@@ -32,9 +49,6 @@ import {
   inDays,
   localIsoDate,
 } from "@/lib/format";
-import { canHandleTickets } from "@/lib/support";
-import { AuditList } from "@/features/auditoria/AuditList";
-import { canSeeAudit } from "@/features/shell/navigation";
 import {
   COMPANY_ROLE_LABELS,
   SUSPENSION_EFFECTS,
@@ -42,24 +56,50 @@ import {
   label,
   planStatus,
 } from "@/lib/labels";
+import { canHandleTickets } from "@/lib/support";
+import { cn } from "@/lib/utils";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { ErrorText } from "@/ui/feedback";
 import { Field, TextArea } from "@/ui/field";
 
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const first = parts[0]?.[0] ?? "";
+  const second = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "";
+  return (first + second).toUpperCase() || "?";
+}
+
 function Section({
+  id,
+  icon: Icon,
   title,
-  children,
+  badge,
   aside,
+  children,
 }: {
+  id?: string;
+  icon?: LucideIcon;
   title: string;
-  children: ReactNode;
+  badge?: ReactNode;
   aside?: ReactNode;
+  children: ReactNode;
 }) {
   return (
-    <section className="surface p-5">
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-base font-semibold">{title}</h2>
+    <section id={id} className="surface scroll-mt-20 border border-border/60 p-5">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border/50 pb-3">
+        <div className="flex items-center gap-2.5">
+          {Icon && (
+            <span
+              aria-hidden="true"
+              className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+            >
+              <Icon className="size-4" />
+            </span>
+          )}
+          <h2 className="text-base font-semibold text-foreground">{title}</h2>
+          {badge}
+        </div>
         {aside && <span className="text-xs text-muted-foreground">{aside}</span>}
       </div>
       {children}
@@ -67,12 +107,55 @@ function Section({
   );
 }
 
-function Stat({ label: name, value, hint }: { label: string; value: string; hint?: string }) {
+function Stat({
+  label: name,
+  value,
+  hint,
+  icon: Icon,
+  current,
+  limit,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  icon: LucideIcon;
+  current?: number;
+  limit?: number;
+}) {
+  const pct =
+    limit && limit > 0 && current !== undefined
+      ? Math.min(100, Math.round((current / limit) * 100))
+      : null;
+  const barColor =
+    pct === null ? "" : pct >= 100 ? "bg-destructive" : pct >= 85 ? "bg-warning" : "bg-primary";
+
   return (
-    <div className="rounded-xl bg-muted/60 p-3">
-      <dt className="text-xs text-muted-foreground">{name}</dt>
-      <dd className="mt-1 text-lg font-semibold tabular-nums">{value}</dd>
-      {hint && <dd className="text-xs text-muted-foreground">{hint}</dd>}
+    <div className="flex flex-col justify-between rounded-xl border border-border/60 bg-muted/35 p-3.5">
+      <div className="flex items-start justify-between gap-2">
+        <dt className="text-xs font-medium text-muted-foreground">{name}</dt>
+        <span
+          aria-hidden="true"
+          className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-background text-primary shadow-sm"
+        >
+          <Icon className="size-3.5" />
+        </span>
+      </div>
+      <dd className="mt-2 text-xl font-bold tracking-tight tabular-nums text-foreground">
+        {value}
+      </dd>
+      {(hint || pct !== null) && (
+        <dd className="mt-2 space-y-1.5">
+          {pct !== null && (
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className={cn("h-full rounded-full transition-all", barColor)}
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          )}
+          {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
+        </dd>
+      )}
     </div>
   );
 }
@@ -85,14 +168,18 @@ function UsageNow({ company }: { company: CompanyDetail }) {
   const { usage, plan } = company;
   const minutes = Math.round(usage.usage_audio_seconds / 60);
   return (
-    <Section title="Uso deste mês" aside="Calculado agora">
+    <Section id="uso" icon={Wifi} title="Uso deste mês" aside="Calculado agora">
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <Stat
+          icon={UsersIcon}
           label="Usuários ativos"
           value={ofLimit(usage.users_active, plan.users_limit)}
           hint={plan.users_limit ? "limite do plano" : undefined}
+          current={usage.users_active}
+          limit={plan.users_limit}
         />
         <Stat
+          icon={Wifi}
           label="Canais"
           value={formatInt(usage.channels + usage.meta_channels)}
           hint={
@@ -101,21 +188,26 @@ function UsageNow({ company }: { company: CompanyDetail }) {
               : undefined
           }
         />
-        <Stat label="Conversas novas" value={formatInt(usage.conversations)} />
-        <Stat label="Custo de IA e voz" value={formatCost(usage.usage_cost)} />
+        <Stat icon={MessageSquare} label="Conversas novas" value={formatInt(usage.conversations)} />
+        <Stat icon={DollarSign} label="Custo de IA e voz" value={formatCost(usage.usage_cost)} />
         <Stat
+          icon={Mic}
           label="Minutos de áudio"
           value={ofLimit(minutes, plan.minutes_limit)}
           hint={plan.minutes_limit ? "limite do plano" : undefined}
+          current={minutes}
+          limit={plan.minutes_limit}
         />
       </dl>
     </Section>
   );
 }
 
-function History({ company }: { company: CompanyDetail }) {
+function MonthlyHistory({ company }: { company: CompanyDetail }) {
   return (
     <Section
+      id="historico"
+      icon={HistoryIcon}
       title="Histórico mensal"
       aside="Retrato gravado todo dia; o mês corrente fecha no último dia"
     >
@@ -125,31 +217,34 @@ function History({ company }: { company: CompanyDetail }) {
           cadastro.
         </p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="-mx-5 -mb-5 overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-left text-xs uppercase tracking-wide text-muted-foreground">
-              <tr className="border-b">
-                <th className="py-2 pr-4 font-medium">Mês</th>
-                <th className="py-2 pr-4 text-right font-medium">Usuários</th>
-                <th className="py-2 pr-4 text-right font-medium">Canais</th>
-                <th className="py-2 pr-4 text-right font-medium">Conversas</th>
-                <th className="py-2 pr-4 text-right font-medium">IA e voz</th>
-                <th className="py-2 text-right font-medium">Áudio</th>
+            <thead className="bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
+              <tr className="border-b border-border/60">
+                <th className="px-5 py-2.5 font-medium">Mês</th>
+                <th className="px-3 py-2.5 text-right font-medium">Usuários</th>
+                <th className="px-3 py-2.5 text-right font-medium">Canais</th>
+                <th className="px-3 py-2.5 text-right font-medium">Conversas</th>
+                <th className="px-3 py-2.5 text-right font-medium">IA e voz</th>
+                <th className="px-5 py-2.5 text-right font-medium">Áudio</th>
               </tr>
             </thead>
             <tbody>
               {company.history.map((m) => (
-                <tr key={m.month} className="border-b last:border-0">
-                  <td className="py-2 pr-4">{formatMonth(m.month)}</td>
-                  <td className="py-2 pr-4 text-right tabular-nums">{formatInt(m.users_active)}</td>
-                  <td className="py-2 pr-4 text-right tabular-nums">
+                <tr
+                  key={m.month}
+                  className="border-b border-border/50 transition-colors last:border-0 hover:bg-muted/40"
+                >
+                  <td className="px-5 py-3 font-medium text-foreground">{formatMonth(m.month)}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">{formatInt(m.users_active)}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">
                     {formatInt(m.channels + m.meta_channels)}
                   </td>
-                  <td className="py-2 pr-4 text-right tabular-nums">
+                  <td className="px-3 py-3 text-right tabular-nums">
                     {formatInt(m.conversations)}
                   </td>
-                  <td className="py-2 pr-4 text-right tabular-nums">{formatCost(m.usage_cost)}</td>
-                  <td className="py-2 text-right tabular-nums">
+                  <td className="px-3 py-3 text-right tabular-nums">{formatCost(m.usage_cost)}</td>
+                  <td className="px-5 py-3 text-right tabular-nums">
                     {formatMinutes(m.usage_audio_seconds)}
                   </td>
                 </tr>
@@ -202,7 +297,7 @@ function InviteUserForm({ company, onClose }: { company: CompanyDetail; onClose:
   return (
     <form
       onSubmit={submit}
-      className="mt-3 space-y-3 rounded-xl border p-4"
+      className="mt-4 space-y-3 rounded-xl border border-primary/20 bg-primary/[0.02] p-4"
       aria-label="Convidar pessoa do cliente"
     >
       <div className="grid gap-3 sm:grid-cols-2">
@@ -220,18 +315,24 @@ function InviteUserForm({ company, onClose }: { company: CompanyDetail; onClose:
         <label htmlFor={`novo-papel-${company.id}`} className="block text-sm font-medium">
           Papel
         </label>
-        <select
-          id={`novo-papel-${company.id}`}
-          value={role}
-          onChange={(e) => setRole(e.target.value as ClientRole)}
-          className="min-h-11 rounded-xl border border-input bg-background px-3 text-sm"
-        >
-          {CLIENT_ROLES.map((r) => (
-            <option key={r} value={r}>
-              {label(COMPANY_ROLE_LABELS, r)}
-            </option>
-          ))}
-        </select>
+        <div className="relative inline-block">
+          <select
+            id={`novo-papel-${company.id}`}
+            value={role}
+            onChange={(e) => setRole(e.target.value as ClientRole)}
+            className="min-h-11 appearance-none rounded-xl border border-input bg-background pl-3 pr-9 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {CLIENT_ROLES.map((r) => (
+              <option key={r} value={r}>
+                {label(COMPANY_ROLE_LABELS, r)}
+              </option>
+            ))}
+          </select>
+          <ChevronDown
+            className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+        </div>
       </div>
       <p className="text-xs text-muted-foreground">
         A pessoa recebe um e-mail para definir a senha. Pelo Painel dá para passar do limite de
@@ -276,33 +377,45 @@ function UserRow({
   const error = update.error ?? owner.error;
   const canBeOwner =
     canManage && !u.is_owner && !inactive && (u.role === "manager" || u.role === "admin");
+  const displayName = u.full_name || u.email;
 
   return (
-    <li className="space-y-2 py-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-2 truncate text-sm font-medium">
-            {u.full_name || u.email}
-            {u.is_owner && (
-              <Badge tone="success">
-                <Crown className="size-3" aria-hidden="true" /> Dono
-              </Badge>
+    <li className="space-y-2 py-3 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            aria-hidden="true"
+            className={cn(
+              "flex size-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
+              inactive ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary"
             )}
-          </p>
-          <p className="truncate text-xs text-muted-foreground">{u.email}</p>
+          >
+            {initials(displayName)}
+          </span>
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-2 truncate text-sm font-medium text-foreground">
+              <span>{displayName}</span>
+              {u.is_owner && (
+                <Badge tone="success" className="gap-1">
+                  <Crown className="size-3" aria-hidden="true" /> Dono
+                </Badge>
+              )}
+            </p>
+            <p className="truncate text-xs text-muted-foreground">{u.email}</p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {canManage && !u.is_owner ? (
-            <>
+            <div className="relative">
               <label className="sr-only" htmlFor={`papel-${u.id}`}>
-                Papel de {u.full_name || u.email}
+                Papel de {displayName}
               </label>
               <select
                 id={`papel-${u.id}`}
                 value={u.role}
                 disabled={busy}
                 onChange={(e) => update.mutate({ role: e.target.value as ClientRole })}
-                className="min-h-11 rounded-xl border border-input bg-background px-3 text-sm"
+                className="min-h-10 appearance-none rounded-xl border border-input bg-background pl-3 pr-8 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
               >
                 {u.role === "admin" && (
                   <option value="admin" disabled>
@@ -315,17 +428,30 @@ function UserRow({
                   </option>
                 ))}
               </select>
-            </>
+              <ChevronDown
+                className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                aria-hidden="true"
+              />
+            </div>
           ) : (
-            <span className="text-sm text-muted-foreground">
+            <span className="text-xs font-medium text-muted-foreground">
               {label(COMPANY_ROLE_LABELS, u.role)}
             </span>
           )}
-          {st && st.tone !== "success" && <Badge tone={st.tone}>{st.label}</Badge>}
-          {u.pending_invite && <Badge tone="warning">Ainda não entrou</Badge>}
+          {st && st.tone !== "success" && (
+            <Badge tone={st.tone} dot>
+              {st.label}
+            </Badge>
+          )}
+          {u.pending_invite && (
+            <Badge tone="warning" dot>
+              Ainda não entrou
+            </Badge>
+          )}
           {canManage && !u.is_owner && (
             <Button
               variant="outline"
+              size="sm"
               disabled={busy}
               onClick={() => update.mutate({ status: inactive ? "active" : "inactive" })}
             >
@@ -333,7 +459,7 @@ function UserRow({
             </Button>
           )}
           {canBeOwner && (
-            <Button variant="ghost" disabled={busy} onClick={() => owner.mutate()}>
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => owner.mutate()}>
               Tornar dono
             </Button>
           )}
@@ -347,15 +473,20 @@ function UserRow({
   );
 }
 
-function Users({ company }: { company: CompanyDetail }) {
+function ClientUsers({ company }: { company: CompanyDetail }) {
   const canManage = useCanManageUsers();
   const [inviting, setInviting] = useState(false);
   return (
-    <Section title="Usuários do cliente" aside={`${formatInt(company.users.length)} no total`}>
+    <Section
+      id="usuarios"
+      icon={UsersIcon}
+      title="Usuários do cliente"
+      aside={`${formatInt(company.users.length)} no total`}
+    >
       {company.users.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nenhum usuário nesta empresa.</p>
       ) : (
-        <ul className="divide-y">
+        <ul className="divide-y divide-border/50">
           {company.users.map((u) => (
             <UserRow key={u.id} company={company} user={u} canManage={canManage} />
           ))}
@@ -365,12 +496,12 @@ function Users({ company }: { company: CompanyDetail }) {
         (inviting ? (
           <InviteUserForm company={company} onClose={() => setInviting(false)} />
         ) : (
-          <Button variant="outline" className="mt-3" onClick={() => setInviting(true)}>
+          <Button variant="outline" className="mt-4" onClick={() => setInviting(true)}>
             <UserPlus aria-hidden="true" />
             Convidar pessoa
           </Button>
         ))}
-      <p className="mt-3 text-xs text-muted-foreground">
+      <p className="mt-4 border-t border-border/50 pt-3 text-xs leading-relaxed text-muted-foreground">
         Gestores só são criados, alterados e inativados por aqui. O dono do workspace é o gestor que
         ninguém do cliente supera: para inativá-lo, torne outro gestor dono antes. A equipe do
         parceiro não aparece aqui: ela entra nos clientes sem ocupar vaga do plano.
@@ -401,14 +532,32 @@ function PlanActions({ company }: { company: CompanyDetail }) {
   });
   const others = options.filter((option) => option.key !== current);
   const outside = !!current && !options.some((option) => option.key === current);
+  const onboardingPct =
+    company.onboarding && company.onboarding.total > 0
+      ? Math.min(100, Math.round((company.onboarding.done / company.onboarding.total) * 100))
+      : 0;
 
   return (
     <div className="space-y-3 text-sm">
-      <p>
-        Plano atual: <strong>{company.plan.name ?? "não informado"}</strong>
-        {company.onboarding &&
-          ` · ${formatInt(company.onboarding.done)} de ${formatInt(company.onboarding.total)} passos iniciais feitos`}
-      </p>
+      <div className="space-y-2">
+        <p>
+          Plano atual: <strong>{company.plan.name ?? "não informado"}</strong>
+          {company.onboarding &&
+            ` · ${formatInt(company.onboarding.done)} de ${formatInt(company.onboarding.total)} passos iniciais feitos`}
+        </p>
+        {company.onboarding && (
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+            <div
+              className={cn(
+                "h-full rounded-full transition-all",
+                onboardingPct >= 100 ? "bg-success" : "bg-primary"
+              )}
+              style={{ width: `${onboardingPct}%` }}
+            />
+          </div>
+        )}
+      </div>
+
       {!panel.can_admin_workspaces ? (
         <p className="text-muted-foreground">
           {panel.kind === "ag3"
@@ -438,7 +587,7 @@ function PlanActions({ company }: { company: CompanyDetail }) {
             {others.map((option) => (
               <label
                 key={option.key}
-                className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-4 has-[:checked]:border-primary has-[:checked]:bg-primary/5 has-[:checked]:font-semibold"
+                className="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-input bg-background px-4 transition-all hover:border-primary/40 has-[:checked]:border-primary has-[:checked]:bg-primary/5 has-[:checked]:font-semibold has-[:checked]:ring-1 has-[:checked]:ring-primary"
               >
                 <input
                   type="radio"
@@ -456,7 +605,7 @@ function PlanActions({ company }: { company: CompanyDetail }) {
             ))}
           </div>
           {chosen && (
-            <p className="text-muted-foreground">
+            <p className="rounded-xl bg-muted/50 p-3 text-xs leading-relaxed text-muted-foreground">
               A troca vale na hora: as telas e os limites do cliente passam a ser os do plano novo.
               Nada é apagado; o que ficar fora do plano só deixa de aparecer. Fica no histórico da
               empresa, com o seu nome.
@@ -534,8 +683,14 @@ function StatusActions({ company }: { company: CompanyDetail }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3">
-      <p className="text-sm">
+    <form
+      onSubmit={submit}
+      className={cn(
+        "space-y-3 rounded-xl border p-4",
+        suspended ? "border-border bg-muted/30" : "border-destructive/30 bg-destructive/[0.03]"
+      )}
+    >
+      <p className="text-sm leading-relaxed">
         {suspended
           ? "Ao reativar, a empresa volta a entrar e a operar na hora. As conversas que chegaram durante a suspensão ficam na fila dos operadores; a IA não responde mensagens antigas."
           : `Ao suspender: ${SUSPENSION_EFFECTS} Vale na hora, até alguém reativar.`}
@@ -549,7 +704,7 @@ function StatusActions({ company }: { company: CompanyDetail }) {
         hint="Fica no histórico da empresa, com o seu nome."
       />
       {!suspended && (
-        <label className="flex items-start gap-2 text-sm">
+        <label className="flex items-start gap-2.5 text-sm">
           <input
             type="checkbox"
             className="mt-1 accent-primary"
@@ -598,17 +753,40 @@ function VoiceReleaseNotice({ release }: { release: NonNullable<CompanyDetail["v
   return (
     <div
       role="status"
-      className="mb-3 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm"
+      className="mb-3 flex items-start gap-2.5 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm"
     >
-      <p className="font-semibold">
-        {one ? "Número de voz" : "Números de voz"} {one ? "será liberado" : "serão liberados"}{" "}
-        {inDays(days)} ({formatDate(release.release_on)})
-      </p>
-      <p className="mt-1 text-muted-foreground">
-        {release.numbers.join(", ")}. Suspenso por falta de pagamento: se continuar assim, o
-        {one ? " número volta" : "s números voltam"} para a Twilio e{one ? " sai" : " saem"} da
-        cobrança. Reativar antes cancela.
-      </p>
+      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
+      <div>
+        <p className="font-semibold text-foreground">
+          {one ? "Número de voz" : "Números de voz"} {one ? "será liberado" : "serão liberados"}{" "}
+          {inDays(days)} ({formatDate(release.release_on)})
+        </p>
+        <p className="mt-1 text-muted-foreground">
+          {release.numbers.join(", ")}. Suspenso por falta de pagamento: se continuar assim, o
+          {one ? " número volta" : "s números voltam"} para a Twilio e{one ? " sai" : " saem"} da
+          cobrança. Reativar antes cancela.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function ClientSkeleton() {
+  return (
+    <div className="space-y-5" role="status">
+      <span className="sr-only">Carregando cliente</span>
+      <div className="surface space-y-4 border border-border/60 p-5">
+        <div className="flex items-center gap-3">
+          <div className="size-12 animate-pulse rounded-2xl bg-muted" />
+          <div className="space-y-2">
+            <div className="h-6 w-48 animate-pulse rounded-lg bg-muted" />
+            <div className="h-4 w-64 animate-pulse rounded bg-muted" />
+          </div>
+        </div>
+      </div>
+      <div className="surface h-12 animate-pulse" />
+      <div className="surface h-48 animate-pulse" />
+      <div className="surface h-48 animate-pulse" />
     </div>
   );
 }
@@ -621,7 +799,7 @@ export function ClientePage() {
   const back = (
     <Link
       to="/"
-      className="mb-4 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+      className="mb-3 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground"
     >
       <ArrowLeft className="size-4" aria-hidden="true" />
       Carteira
@@ -632,10 +810,7 @@ export function ClientePage() {
     return (
       <>
         {back}
-        <div className="surface flex justify-center p-10" role="status">
-          <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
-          <span className="sr-only">Carregando cliente</span>
-        </div>
+        <ClientSkeleton />
       </>
     );
   }
@@ -645,7 +820,7 @@ export function ClientePage() {
     return (
       <>
         {back}
-        <div className="surface p-6">
+        <div className="surface border border-border/60 p-6">
           <ErrorText>
             {notFound ? "Este cliente não está na sua carteira." : query.error.message}
           </ErrorText>
@@ -657,57 +832,168 @@ export function ClientePage() {
   const company = query.data;
   const status = planStatus(company.plan.status);
   const suspended = company.plan.status === "suspended";
+  const canManageUsers =
+    panel.can_manage_users ?? (panel.kind === "ag3" || panel.can_admin_workspaces);
+  const alertsCount = company.alerts?.length ?? 0;
+  const health = company.health;
+  const healthTone = health
+    ? health.danger > 0
+      ? "danger"
+      : health.alerts > 0
+        ? "warning"
+        : "success"
+    : "neutral";
 
   return (
     <>
       {back}
-      <div className="mb-6 space-y-2">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">{company.name}</h1>
-          <Badge tone={status.tone}>{status.label}</Badge>
+
+      <header className="surface mb-5 border border-border/60 p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="flex min-w-0 items-start gap-3.5">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "flex size-12 shrink-0 items-center justify-center rounded-2xl text-sm font-bold",
+                suspended ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"
+              )}
+            >
+              {initials(company.name)}
+            </span>
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+                  {company.name}
+                </h1>
+                <Badge tone={status.tone} dot>
+                  {status.label}
+                </Badge>
+                {health && (
+                  <Badge tone={healthTone} dot>
+                    {health.alerts === 0
+                      ? "Sem alertas"
+                      : `${formatInt(health.alerts)} ${health.alerts === 1 ? "alerta" : "alertas"}`}
+                  </Badge>
+                )}
+              </div>
+              <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                <Calendar className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {company.plan.name ? `Plano ${company.plan.name} · ` : ""}
+                  Cliente desde {formatDate(company.created_at)}
+                </span>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {company.enter_url && (
+              <a
+                href={company.enter_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
+              >
+                <LogIn className="size-4" aria-hidden="true" />
+                Entrar no workspace
+              </a>
+            )}
+            {canManageUsers && (
+              <Link
+                to={`/clientes/${encodeURIComponent(company.id)}/configuracao`}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-input bg-card px-4 text-sm font-semibold text-foreground shadow-sm transition-colors hover:bg-muted/60"
+              >
+                <Settings2 className="size-4 text-primary" aria-hidden="true" />
+                Configuração do workspace
+              </Link>
+            )}
+            {canHandleTickets(panel) && (
+              <Link
+                to={`/chamados?cliente=${encodeURIComponent(company.id)}`}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-input bg-card px-4 text-sm font-semibold text-foreground shadow-sm transition-colors hover:bg-muted/60"
+              >
+                <LifeBuoy className="size-4 text-primary" aria-hidden="true" />
+                Chamados deste cliente
+              </Link>
+            )}
+          </div>
         </div>
-        <p className="text-sm text-muted-foreground">
-          {company.plan.name ? `Plano ${company.plan.name} · ` : ""}
-          Cliente desde {formatDate(company.created_at)}
-        </p>
-        {company.enter_url && (
+      </header>
+
+      <div className="surface sticky top-3 z-10 mb-5 border border-border/70 bg-card/95 px-3 py-2 backdrop-blur">
+        <nav aria-label="Seções do cliente" className="flex flex-wrap items-center gap-1.5">
+          {alertsCount > 0 && (
+            <a
+              href="#alertas"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-muted/60 px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              <BellRing className="size-3.5 text-warning" aria-hidden="true" />
+              <span>Alertas</span>
+              <span className="rounded-full bg-warning/15 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-warning">
+                {formatInt(alertsCount)}
+              </span>
+            </a>
+          )}
           <a
-            href={company.enter_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground"
+            href="#uso"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-muted/60 px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
           >
-            <LogIn className="size-4" aria-hidden="true" />
-            Entrar no workspace
+            <Wifi className="size-3.5 text-primary" aria-hidden="true" />
+            <span>Uso</span>
           </a>
-        )}
-        {(panel.can_manage_users ?? (panel.kind === "ag3" || panel.can_admin_workspaces)) && (
-          <Link
-            to={`/clientes/${encodeURIComponent(company.id)}/configuracao`}
-            className="ml-2 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary"
+          <a
+            href="#gestao"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-muted/60 px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
           >
-            <Settings2 className="size-4" aria-hidden="true" />
-            Configuração do workspace
-          </Link>
-        )}
-        {canHandleTickets(panel) && (
-          <Link
-            to={`/chamados?cliente=${encodeURIComponent(company.id)}`}
-            className="ml-2 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary"
+            <Layers className="size-3.5 text-primary" aria-hidden="true" />
+            <span>Plano e situação</span>
+          </a>
+          <a
+            href="#financeiro"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-muted/60 px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
           >
-            <LifeBuoy className="size-4" aria-hidden="true" />
-            Chamados deste cliente
-          </Link>
-        )}
+            <Receipt className="size-3.5 text-primary" aria-hidden="true" />
+            <span>Financeiro</span>
+          </a>
+          <a
+            href="#historico"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-muted/60 px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+          >
+            <HistoryIcon className="size-3.5 text-primary" aria-hidden="true" />
+            <span>Histórico</span>
+          </a>
+          <a
+            href="#usuarios"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-muted/60 px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+          >
+            <UsersIcon className="size-3.5 text-primary" aria-hidden="true" />
+            <span>Usuários</span>
+            <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
+              {formatInt(company.users.length)}
+            </span>
+          </a>
+          {canSeeAudit(panel) && (
+            <a
+              href="#auditoria"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-muted/60 px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              <ScrollText className="size-3.5 text-primary" aria-hidden="true" />
+              <span>Auditoria</span>
+            </a>
+          )}
+        </nav>
       </div>
 
       {suspended && (
         <div
           role="status"
-          className="mb-4 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm"
+          className="mb-4 flex items-start gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-sm"
         >
-          <p className="font-semibold text-destructive">Cliente suspenso</p>
-          <p className="mt-1">{SUSPENSION_EFFECTS}</p>
+          <PauseCircle className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden="true" />
+          <div>
+            <p className="font-semibold text-destructive">Cliente suspenso</p>
+            <p className="mt-1 text-foreground">{SUSPENSION_EFFECTS}</p>
+          </div>
         </div>
       )}
 
@@ -717,37 +1003,64 @@ export function ClientePage() {
         </div>
       )}
 
-      <div className="space-y-4">
+      <div className="space-y-5">
         {company.alerts && company.alerts.length > 0 && (
-          <Section title="Alertas">
-            <AlertList alerts={company.alerts} showCompany={false} />
+          <Section
+            id="alertas"
+            icon={BellRing}
+            title="Alertas"
+            badge={
+              <Badge tone="warning" className="tabular-nums">
+                {formatInt(company.alerts.length)}
+              </Badge>
+            }
+          >
+            <AlertList alerts={company.alerts} showCompany={false} grouped />
           </Section>
         )}
+
         <UsageNow company={company} />
-        <Section title="Plano">
-          <PlanActions company={company} />
-        </Section>
-        <Section title="Situação">
-          {company.voice_release && <VoiceReleaseNotice release={company.voice_release} />}
-          <StatusActions company={company} />
-        </Section>
-        <Section title="Mensalidade">
-          <BillingPanel companyId={company.id} />
-        </Section>
-        {panel.kind === "ag3" && (
-          <Section title="Cobrança no Asaas" aside="Só a equipe AG3">
-            <AsaasPanel companyId={company.id} />
+
+        <div id="gestao" className="grid scroll-mt-20 gap-4 lg:grid-cols-2 lg:items-start">
+          <Section icon={Layers} title="Plano">
+            <PlanActions company={company} />
           </Section>
-        )}
-        {panel.can_see_costs === true && (
-          <Section title="Números de voz" aside="Só o N3, o financeiro e o admin global">
-            <VoiceNumbersPanel companyId={company.id} />
+          <Section icon={ShieldAlert} title="Situação">
+            {company.voice_release && <VoiceReleaseNotice release={company.voice_release} />}
+            <StatusActions company={company} />
           </Section>
-        )}
-        <History company={company} />
-        <Users company={company} />
+        </div>
+
+        <div id="financeiro" className="scroll-mt-20 space-y-4">
+          <Section icon={Receipt} title="Mensalidade">
+            <BillingPanel companyId={company.id} />
+          </Section>
+          {panel.kind === "ag3" && (
+            <Section icon={CreditCard} title="Cobrança no Asaas" aside="Só a equipe AG3">
+              <AsaasPanel companyId={company.id} />
+            </Section>
+          )}
+          {panel.can_see_costs === true && (
+            <Section
+              icon={Phone}
+              title="Números de voz"
+              aside="Só o N3, o financeiro e o admin global"
+            >
+              <VoiceNumbersPanel companyId={company.id} />
+            </Section>
+          )}
+        </div>
+
+        <MonthlyHistory company={company} />
+        <ClientUsers company={company} />
+
         {canSeeAudit(panel) && (
-          <Section title="Auditoria" aside="O que acontece neste cliente">
+          <Section
+            id="auditoria"
+            icon={ScrollText}
+            title="Auditoria"
+            aside="O que acontece neste cliente"
+          >
             <AuditList source="clients" companyId={company.id} />
           </Section>
         )}
