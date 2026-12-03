@@ -242,6 +242,39 @@ describe("novo workspace", () => {
     await user.click(screen.getByRole("button", { name: "Criar workspace e enviar convite" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("já tem conta");
   });
+
+  it("atualiza o indicador de prontidão ao preencher e volta ao formulário com Criar outro", async () => {
+    vi.mocked(workspaceApi.create).mockResolvedValue({
+      id: "c10",
+      name: "Loja Pronta",
+      created_at: "2026-12-01T12:00:00Z",
+      plan: {},
+      usage: {
+        users_active: 0,
+        channels: 0,
+        meta_channels: 0,
+        conversations: 0,
+        usage_cost: {},
+        usage_audio_seconds: 0,
+      },
+    });
+    renderApp("/novo-workspace");
+    const user = userEvent.setup();
+
+    expect(
+      await screen.findByText("Preencha os campos pendentes para continuar.")
+    ).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Nome da empresa"), "Loja Pronta");
+    await user.type(screen.getByLabelText("Nome"), "Lucas");
+    await user.type(screen.getByLabelText("E-mail"), "lucas@loja.com");
+
+    expect(screen.getByText("Tudo pronto para criar.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Criar workspace e enviar convite" }));
+
+    expect(await screen.findByText("Workspace Loja Pronta criado")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Criar outro" }));
+    expect(await screen.findByLabelText("Nome da empresa")).toHaveValue("");
+  });
 });
 
 describe("equipe", () => {
