@@ -112,7 +112,7 @@ describe("Números de voz no Painel (onda 8, adendo mv)", () => {
 
   it("retira o pedido pendente e libera o número comprado com confirmação", async () => {
     vi.mocked(partnersApi.me).mockResolvedValue(
-      staffPanel({ support_level: "n3", can_see_costs: true })
+      staffPanel({ support_level: "n3", can_see_costs: false, can_order_numbers: true })
     );
     vi.mocked(voiceNumbersApi.list).mockResolvedValue({
       billing: "manual",
@@ -190,7 +190,12 @@ describe("Inativação: números de voz (onda 9, adendo mw)", () => {
 
   it("cliente suspenso mostra a contagem até os números saírem", async () => {
     vi.mocked(partnersApi.me).mockResolvedValue(
-      staffPanel({ support_level: "n3", can_see_costs: true, can_suspend: true })
+      staffPanel({
+        support_level: "n3",
+        can_see_costs: false,
+        can_order_numbers: true,
+        can_suspend: true,
+      })
     );
     vi.mocked(partnersApi.company).mockResolvedValue({
       ...loja,

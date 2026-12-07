@@ -18,7 +18,7 @@ import { Field } from "@/ui/field";
 /**
  * Números de voz do cliente (plano de papéis D22, onda 8, adendo mv): a AG3 busca o número livre na Twilio, digita o
  * preço mensal e pede; o dono e os gestores recebem e-mail e push e aprovam ou recusam na Telefonia. Aprovado, o
- * número é comprado na hora e entra na cobrança. Só o N3, o financeiro e o admin global (`can_see_costs`).
+ * número é comprado na hora e entra na cobrança. Só o N3, o financeiro e o admin global (`can_order_numbers`).
  */
 
 const STATUS: Record<NumberRequest["status"], StatusLabel> = {

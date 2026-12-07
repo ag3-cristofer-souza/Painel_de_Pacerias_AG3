@@ -49,6 +49,172 @@ const rateSchema = z.object({
 });
 export type ExchangeRate = z.infer<typeof rateSchema>;
 
+// ── Financeiro (adendo of): as telas que vieram do app do cliente ("Custos e consumo") ──
+
+/** Filtro das rotas de custos: atalho (`7d`…) ou intervalo (`start_date`/`end_date`, yyyy-MM-dd), e o cliente. */
+export type CostsParams = Record<string, string | number | undefined>;
+
+const amountSchema = z.object({
+  currency: z.string(),
+  actual: z.number(),
+  estimated: z.number(),
+  unknown: z.number(),
+  /** Chave própria do cliente (onda 7.0a): fora do custo da AG3. */
+  client_paid: z.number().optional(),
+});
+
+const costRowSchema = z.object({
+  company_id: z.string().nullable(),
+  company_name: z.string().optional(),
+  provider: z.string(),
+  costs: z.array(amountSchema),
+  registered_instances: z.number().optional(),
+  instances_without_external_id: z.number().optional(),
+  instance_projection: z
+    .object({
+      unit_price: z.number(),
+      quantity: z.number(),
+      total: z.number(),
+      currency: z.string(),
+      basis: z.string(),
+    })
+    .nullable()
+    .optional(),
+  usage_records: z.number(),
+  unpriced_records: z.number(),
+  client_key_records: z.number().optional(),
+  total_tokens: z.number(),
+  messages_in: z.number(),
+  messages_out: z.number(),
+  messages_other: z.number(),
+});
+export type CostRow = z.infer<typeof costRowSchema>;
+
+const reportSchema = z.object({
+  inventory_as_of: z.string().optional(),
+  validation: z
+    .object({
+      reconciliation_status: z.string(),
+      messages_without_provider: z.number(),
+      token_mismatch_records: z.number(),
+      unreferenced_records: z.number(),
+      zero_cost_records: z.number(),
+    })
+    .optional(),
+  providers: z.array(costRowSchema),
+  by_company: z.array(costRowSchema),
+  range: z.object({ start: z.string(), end: z.string(), timezone: z.string() }),
+});
+export type Report = z.infer<typeof reportSchema>;
+
+const reconciliationSchema = z.object({
+  attributed_cost: z.number(),
+  unassigned_cost: z.number(),
+  internal_total: z.number(),
+  official_total: z.number().nullable(),
+  difference: z.number().nullable(),
+  difference_percent: z.number().nullable(),
+  within_one_percent: z.boolean().nullable(),
+  status: z.string(),
+  message: z.string(),
+  unpriced_records: z.number(),
+  other_currency_records: z.number(),
+  client_key_records: z.number().optional(),
+  range: z.object({ start: z.string(), end_exclusive: z.string(), timezone: z.string() }),
+});
+export type Reconciliation = z.infer<typeof reconciliationSchema>;
+
+const fullSummarySchema = summarySchema.extend({
+  by_cost_source: money,
+  priced_records: z.number(),
+  by_company: z.array(companyCostSchema),
+});
+export type FullCostSummary = z.infer<typeof fullSummarySchema>;
+
+const officialSchema = z.object({
+  status: z.string(),
+  source: z.string(),
+  total_cost: z.number().nullable(),
+  currency: z.string(),
+  message: z.string().optional(),
+  range: z.object({ start: z.string(), end_exclusive: z.string(), timezone: z.string() }),
+  by_system: z.array(
+    z.object({
+      project_id: z.string(),
+      system: z.string(),
+      total_cost: z.number(),
+      by_line_item: money,
+    })
+  ),
+  by_line_item: z.array(z.object({ line_item: z.string(), total_cost: z.number() })),
+  by_model: z.array(
+    z.object({
+      project_id: z.string(),
+      system: z.string(),
+      model: z.string(),
+      input_tokens: z.number(),
+      cached_input_tokens: z.number(),
+      output_tokens: z.number(),
+      requests: z.number(),
+    })
+  ),
+  by_solution: z.array(
+    z.object({
+      solution: z.string(),
+      events: z.number(),
+      tokens: z.number(),
+      internal_estimate: z.number(),
+      allocation_share: z.number().nullable(),
+      allocated_cost: z.number().nullable(),
+      cost_source: z.string(),
+    })
+  ),
+  internal_estimate: z.number(),
+  variance_from_internal_estimate: z.number().nullable(),
+  allocation_method: z.string(),
+  system_cost_is_exact: z.boolean(),
+  solution_cost_is_allocated: z.boolean(),
+});
+export type OfficialOpenAI = z.infer<typeof officialSchema>;
+
+/** Origem do custo de um registro: informado, calculado, antigo ou sem preço. */
+const costSource = z.string();
+
+const callRowSchema = z.object({
+  id: z.string(),
+  started_at: z.string().nullable(),
+  company_id: z.string().nullable(),
+  call_sid: z.string().nullable(),
+  status: z.string().nullable(),
+  duration_seconds: z.number().nullable(),
+  cost_usd: z.number().nullable(),
+  cost_source: costSource,
+});
+export type CallCostRow = z.infer<typeof callRowSchema>;
+
+const logRowSchema = z.object({
+  id: z.string(),
+  created_at: z.string().nullable(),
+  company_id: z.string().nullable(),
+  provider: z.string().nullable(),
+  model: z.string().nullable().optional(),
+  feature: z.string().nullable(),
+  cost: z.number().nullable(),
+  currency: z.string().nullable(),
+  cost_source: costSource.optional(),
+  cost_category: z.string().optional(),
+  meta: z.record(z.string(), z.unknown()).nullable().optional(),
+});
+export type CostLogRow = z.infer<typeof logRowSchema>;
+
+const page = <T extends z.ZodTypeAny>(row: T) =>
+  z.object({ data: z.array(row), total: z.number(), limit: z.number(), offset: z.number() });
+export type Page<T> = { data: T[]; total: number; limit: number; offset: number };
+
+const companyOptionSchema = z.array(
+  z.object({ id: z.string(), name: z.string().nullable().optional() })
+);
+
 export const costsApi = {
   summary: async (period: CostPeriod) =>
     (await api.get("/admin/costs/summary", z.object({ data: summarySchema }), { period })).data,
@@ -60,4 +226,25 @@ export const costsApi = {
     ).data,
   exchangeRate: async () =>
     (await api.get("/admin/costs/exchange-rate", z.object({ data: rateSchema }))).data,
+
+  /** Relatório por cliente e provedor (`/admin/costs/internal`): cards, detalhamento, CSV e PDF. */
+  internal: async (params: CostsParams) =>
+    (await api.get("/admin/costs/internal", z.object({ data: reportSchema }), params)).data,
+  /** Conciliação com a fatura da OpenAI (dias completos UTC, sem o de hoje). */
+  reconciliation: async (params: CostsParams) =>
+    (await api.get("/admin/costs/reconciliation", z.object({ data: reconciliationSchema }), params))
+      .data,
+  summaryFull: async (params: CostsParams) =>
+    (await api.get("/admin/costs/summary", z.object({ data: fullSummarySchema }), params)).data,
+  /** Fatura oficial da OpenAI (Costs/Usage API): a organização toda, sem filtro de cliente. */
+  official: async (params: CostsParams) =>
+    (await api.get("/admin/costs/official", z.object({ data: officialSchema }), params)).data,
+  calls: (params: CostsParams) => api.get("/admin/costs/calls", page(callRowSchema), params),
+  messages: (params: CostsParams) => api.get("/admin/costs/messages", page(logRowSchema), params),
+  logs: (params: CostsParams) => api.get("/admin/costs/logs", page(logRowSchema), params),
+  /** Clientes para o filtro (lista sem envelope, como no FastAPI), em ordem alfabética. */
+  companies: async () =>
+    (await api.get("/admin/companies", companyOptionSchema))
+      .map((c) => ({ id: c.id, name: c.name || c.id }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
 };

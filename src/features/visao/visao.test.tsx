@@ -213,23 +213,46 @@ describe("Visão AG3 (adendo lz)", () => {
       },
     });
     renderApp("/visao-ag3");
-    const tabela = (await screen.findByText("Clínica Voz")).closest("table") as HTMLElement;
-    expect(within(tabela).getByRole("link", { name: "Clínica Voz" })).toHaveAttribute(
+    const quadro = await screen.findByRole("region", { name: "Custo de IA e voz no mês" });
+    expect(within(quadro).getByText("US$ 23,12")).toBeInTheDocument();
+    const divisao = within(quadro).getByRole("list", { name: "Divisão do custo" });
+    expect(divisao).toHaveTextContent("IAUS$ 9,12(39%)");
+    expect(divisao).toHaveTextContent("VozUS$ 14,00(61%)");
+
+    const clientes = within(quadro).getByRole("list", { name: "Clientes com mais custo" });
+    const itens = within(clientes).getAllByRole("listitem");
+    expect(itens[0]).toHaveTextContent("Clínica Voz");
+    expect(itens[0]).toHaveTextContent("61%");
+    expect(within(clientes).getByRole("link", { name: "Clínica Voz" })).toHaveAttribute(
       "href",
       "/clientes/c7"
     );
-    expect(within(tabela).queryByRole("link", { name: "Loja Parceira" })).not.toBeInTheDocument();
-    expect(within(tabela).getByText("Parceiro Alfa")).toBeInTheDocument();
-    expect(within(tabela).getByText("agentes do sistema")).toBeInTheDocument();
-    const nomes = within(tabela)
-      .getAllByRole("row")
-      .slice(1)
-      .map((r) => r.textContent ?? "");
-    expect(nomes[0]).toContain("Clínica Voz");
-    expect(within(tabela).getByText(/Agente de voz \(ligações\) US\$/)).toBeInTheDocument();
-    const recursos = screen.getByRole("list", { name: "Custo por recurso" });
-    expect(within(recursos).getByText("Atendimento por IA")).toBeInTheDocument();
-    expect(screen.getByText(/no mês de dez\/2026/)).toBeInTheDocument();
+    expect(within(clientes).queryByRole("link", { name: "Loja Parceira" })).not.toBeInTheDocument();
+    expect(within(clientes).getByText("Parceiro Alfa")).toBeInTheDocument();
+    expect(within(clientes).getByText("agentes do sistema")).toBeInTheDocument();
+    const recursos = within(quadro).getByRole("list", { name: "Custo por recurso" });
+    expect(within(recursos).getByText("Agente de voz (ligações)")).toBeInTheDocument();
+
+    expect(within(quadro).queryByRole("table")).not.toBeInTheDocument();
+    await userEvent.click(
+      within(quadro).getByRole("button", { name: "Ver todos os clientes (3)" })
+    );
+    const tabela = within(quadro).getByRole("table");
+    expect(within(tabela).getAllByRole("row")).toHaveLength(4);
+    expect(within(quadro).getByRole("link", { name: "Abrir o Financeiro" })).toHaveAttribute(
+      "href",
+      "/custos"
+    );
+  });
+
+  it("sem o bloco de custo (quem não é admin global nem financeiro), o quadro não aparece (adendo of)", async () => {
+    vi.mocked(partnersApi.me).mockResolvedValue(staffPanel());
+    vi.mocked(staffApi.dashboard).mockResolvedValue(painel(false));
+    renderApp("/visao-ag3");
+    expect(await screen.findByText("Loja Direta")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Custo de IA e voz no mês" })
+    ).not.toBeInTheDocument();
   });
 
   it("custo por cliente indisponível mostra o aviso sem derrubar a tela", async () => {

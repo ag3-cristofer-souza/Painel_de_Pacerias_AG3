@@ -47,7 +47,13 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/alertas", label: "Alertas", icon: BellRing, visible: notFinance },
   { to: "/atrasados", label: "Mensalidades em atraso", icon: AlarmClock, visible: always },
   // custos de todos os clientes: N3, financeiro e admin global (onda 7, adendo mu)
-  { to: "/custos", label: "Custos", icon: DollarSign, visible: (p) => p.can_see_costs === true },
+  // Financeiro (adendo of): só o admin global e o financeiro da AG3 (`can_see_costs`; o servidor confere)
+  {
+    to: "/custos",
+    label: "Financeiro",
+    icon: DollarSign,
+    visible: (p) => p.can_see_costs === true,
+  },
   {
     to: "/novo-workspace",
     label: "Novo workspace",

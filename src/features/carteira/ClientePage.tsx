@@ -1040,7 +1040,7 @@ export function ClientePage() {
               <AsaasPanel companyId={company.id} />
             </Section>
           )}
-          {panel.can_see_costs === true && (
+          {(panel.can_order_numbers ?? panel.can_see_costs) === true && (
             <Section
               icon={Phone}
               title="Números de voz"

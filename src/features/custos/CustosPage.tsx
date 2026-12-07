@@ -5,9 +5,12 @@ import { COST_PERIODS, costsApi, type CostPeriod } from "@/api/costs";
 import { formatDateTime, formatInt } from "@/lib/format";
 import { EmptyState, ErrorText } from "@/ui/feedback";
 import { PageHeader } from "@/ui/page";
+import { Detalhes } from "./Detalhes";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./kit";
+import { PorCliente } from "./PorCliente";
 
 /**
- * Custos de todos os clientes (plano de papéis D19 e A3, onda 7, adendo mu): o que a AG3 gasta com os provedores (IA,
+ * Financeiro (adendo of; antes "Custos", onda 7, adendo mu) — custos de todos os clientes (plano de papéis D19 e A3): o que a AG3 gasta com os provedores (IA,
  * voz, WhatsApp oficial, dados), por categoria e por cliente. Em dólar, a moeda dos provedores, e em reais pelo câmbio
  * do dia. É estimativa: o valor real é o da cobrança.
  */
@@ -48,7 +51,8 @@ function Loading({ label }: { label: string }) {
   );
 }
 
-export function CustosPage() {
+/** Aba Resumo: total por categoria e por cliente (onda 7, adendo mu). */
+function Resumo() {
   const [period, setPeriod] = useState<CostPeriod>("30d");
   const summary = useQuery({
     queryKey: ["costs", "summary", period],
@@ -66,11 +70,6 @@ export function CustosPage() {
 
   return (
     <>
-      <PageHeader title="Custos">
-        O que a AG3 gasta com os provedores (IA, voz, WhatsApp oficial e dados), por categoria e por
-        cliente — diretos e dos parceiros.
-      </PageHeader>
-
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <label className="space-y-1 text-sm">
           <span className="block text-muted-foreground">Período</span>
@@ -189,6 +188,34 @@ export function CustosPage() {
           </table>
         </div>
       )}
+    </>
+  );
+}
+
+export function CustosPage() {
+  return (
+    <>
+      <PageHeader title="Financeiro">
+        O que a AG3 gasta com os provedores (IA, voz, WhatsApp e dados), por cliente — diretos e dos
+        parceiros —, com o demonstrativo de cada um e a conferência com a fatura da OpenAI. Só o
+        admin global e o financeiro da AG3.
+      </PageHeader>
+      <Tabs defaultValue="resumo">
+        <TabsList>
+          <TabsTrigger value="resumo">Resumo</TabsTrigger>
+          <TabsTrigger value="clientes">Por cliente e provedor</TabsTrigger>
+          <TabsTrigger value="detalhes">Fatura OpenAI e registros</TabsTrigger>
+        </TabsList>
+        <TabsContent value="resumo">
+          <Resumo />
+        </TabsContent>
+        <TabsContent value="clientes">
+          <PorCliente />
+        </TabsContent>
+        <TabsContent value="detalhes">
+          <Detalhes />
+        </TabsContent>
+      </Tabs>
     </>
   );
 }

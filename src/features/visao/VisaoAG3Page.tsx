@@ -381,11 +381,10 @@ function Health({ h }: { h: DashboardHealth }) {
   );
 }
 
-function Overview({ o }: { o: DashboardOverview }) {
-  const cost = Object.fromEntries(o.cost.map((c) => [c.currency, c.value]));
+function Overview({ o, children }: { o: DashboardOverview; children?: ReactNode }) {
   return (
     <>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi
           icon={Building2}
           value={formatInt(o.companies.total)}
@@ -443,21 +442,8 @@ function Overview({ o }: { o: DashboardOverview }) {
           }
           extra={`${o.meta.blocked} bloqueado(s) · ${o.meta.limited} limitado(s) · ${o.meta.red} qualidade vermelha · ${o.meta.token_expiring} token vencendo`}
         />
-        <Kpi
-          icon={DollarSign}
-          value={formatCost(cost)}
-          label="custo de IA e voz no mês"
-          extra={
-            <>
-              {formatInt(o.audio_minutes)} min de áudio ·{" "}
-              {o.snapshot_ago ? `retrato ${o.snapshot_ago}` : "sem retrato ainda"} ·{" "}
-              <a href="#custos" className="text-primary hover:underline">
-                por cliente
-              </a>
-            </>
-          }
-        />
       </div>
+      {children}
       <div className="grid gap-4 lg:grid-cols-2">
         <Box
           title={`Canais desconectados (${o.instances.disconnected})`}
@@ -962,144 +948,255 @@ const CUSTO_TIPO: Record<CostKind, { label: string; color: string }> = {
   outros: { label: "Outros", color: "#0d9488" },
 };
 const TIPOS: CostKind[] = ["ia", "voz", "outros"];
-const CUSTO_LINHAS = 10;
-
 const money = (value: number, currency: string) => formatCost({ [currency]: value });
 
-/** Barra fina IA × voz × outros; a proporção é do total da própria linha. */
-function DivisaoCusto({ parts, total }: { parts: Record<CostKind, number>; total: number }) {
-  if (total <= 0) return null;
+type CostsBlock = NonNullable<StaffDashboard["costs"]>;
+const TOPO = 5;
+
+const pct = (part: number, total: number) => (total > 0 ? Math.round((part / total) * 100) : 0);
+
+/** Barra horizontal dividida por tipo; `escala` = valor que ocupa a largura toda. */
+function BarraTipos({
+  parts,
+  escala,
+  className,
+}: {
+  parts: Partial<Record<CostKind, number>>;
+  escala: number;
+  className?: string;
+}) {
+  if (escala <= 0) return null;
   return (
-    <div className="flex h-1.5 w-28 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
-      {TIPOS.filter((k) => parts[k] > 0).map((k) => (
+    <div className={cn("flex w-full gap-0.5", className)} aria-hidden="true">
+      {TIPOS.filter((k) => (parts[k] ?? 0) > 0).map((k) => (
         <span
           key={k}
-          className="h-full first:rounded-l-full last:rounded-r-full"
-          style={{ width: `${(parts[k] / total) * 100}%`, backgroundColor: CUSTO_TIPO[k].color }}
+          className="h-full rounded-[3px]"
+          style={{
+            width: `${((parts[k] ?? 0) / escala) * 100}%`,
+            backgroundColor: CUSTO_TIPO[k].color,
+          }}
         />
       ))}
     </div>
   );
 }
 
-function Legenda() {
+function Nome({ r }: { r: DashboardCosts["rows"][number] }) {
   return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-      {TIPOS.map((k) => (
-        <li key={k} className="flex items-center gap-1.5">
-          <span
-            aria-hidden="true"
-            className="size-2 rounded-full"
-            style={{ backgroundColor: CUSTO_TIPO[k].color }}
-          />
-          {CUSTO_TIPO[k].label}
-        </li>
-      ))}
-    </ul>
+    <span className="min-w-0 truncate">
+      {r.id ? (
+        <Company id={r.id} name={r.name} direct={r.direct} />
+      ) : (
+        <span className="font-medium text-foreground">{r.name}</span>
+      )}
+      <span className="ml-1.5 text-xs text-muted-foreground">
+        {r.id ? r.partner || "cliente direto" : "agentes do sistema"}
+      </span>
+      {r.suspended && (
+        <Badge tone="danger" dot className="ml-1.5">
+          suspensa
+        </Badge>
+      )}
+    </span>
   );
 }
 
-/** Custo de IA e voz por cliente (adendo oe): de onde vem o total do mês, do maior para o menor. */
-export function Custos({ c }: { c: DashboardCosts }) {
-  const [todos, setTodos] = useState(false);
-  const rows = todos ? c.rows : c.rows.slice(0, CUSTO_LINHAS);
+function TabelaCustos({ rows }: { rows: DashboardCosts["rows"] }) {
   return (
-    <div id="custos">
-      <Box title="Custo de IA e voz por cliente" count={c.clients}>
-        <div className="mb-4 space-y-3">
-          {c.totals.map((t) => (
-            <p key={t.currency} className="text-sm text-muted-foreground">
-              <span className="font-semibold text-foreground">{money(t.total, t.currency)}</span> no
-              mês de {formatMonth(c.month)} = IA {money(t.ia, t.currency)} · voz{" "}
-              {money(t.voz, t.currency)}
-              {t.outros > 0 && <> · outros {money(t.outros, t.currency)}</>}
+    <Table head={["Empresa", "Total", "IA", "Voz", "Outros", "Áudio", "De onde veio"]}>
+      {rows.map((r) => (
+        <tr key={r.id ?? `sistema-${r.currency}`}>
+          <td>
+            <Nome r={r} />
+          </td>
+          <td className="whitespace-nowrap font-semibold tabular-nums text-foreground">
+            {money(r.total, r.currency)}
+          </td>
+          <td className="whitespace-nowrap tabular-nums">{money(r.ia, r.currency)}</td>
+          <td className="whitespace-nowrap tabular-nums">{money(r.voz, r.currency)}</td>
+          <td className="whitespace-nowrap tabular-nums">{money(r.outros, r.currency)}</td>
+          <td className="whitespace-nowrap tabular-nums">
+            {r.audio_minutes ? `${formatInt(r.audio_minutes)} min` : "—"}
+          </td>
+          <td className="text-xs text-muted-foreground">
+            {r.features.map((f) => `${f.label} ${money(f.value, r.currency)}`).join(" · ")}
+          </td>
+        </tr>
+      ))}
+    </Table>
+  );
+}
+
+/**
+ * Custo de IA e voz no mês (adendo oe): o total, em quê (IA × voz × outros e por recurso) e de quais clientes, à vista
+ * no topo da Visão geral. Só para o admin global e o financeiro (adendo of): para os outros o backend não manda `costs`
+ * e o quadro não aparece. O detalhe completo fica no Financeiro (`/custos`).
+ */
+export function PainelCusto({
+  costs,
+  retrato,
+}: {
+  costs: CostsBlock;
+  retrato?: DashboardOverview;
+}) {
+  const [todos, setTodos] = useState(false);
+  const c = costs?.ok ? costs.data : undefined;
+  const t = c?.totals.find((x) => x.currency === "USD") ?? c?.totals[0];
+  const cur = t?.currency ?? "USD";
+  const total = t
+    ? money(t.total, cur)
+    : retrato
+      ? formatCost(Object.fromEntries(retrato.cost.map((x) => [x.currency, x.value])))
+      : "—";
+  const clientes = c ? c.rows.filter((r) => r.currency === cur && r.total > 0) : [];
+  const maior = clientes[0]?.total ?? 0;
+  const recursos = c ? c.by_feature.filter((f) => f.currency === cur).slice(0, 6) : [];
+  const maiorRecurso = recursos[0]?.value ?? 0;
+  const audio = c ? c.rows.reduce((n, r) => n + r.audio_minutes, 0) : (retrato?.audio_minutes ?? 0);
+
+  return (
+    <section
+      id="custos"
+      aria-label="Custo de IA e voz no mês"
+      className="surface min-w-0 overflow-hidden border border-border/60"
+    >
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border/60 p-4">
+        <div className="flex items-start gap-3">
+          <span
+            aria-hidden="true"
+            className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+          >
+            <DollarSign className="size-4" />
+          </span>
+          <div>
+            <h3 className="text-sm font-semibold text-foreground">Custo de IA e voz no mês</h3>
+            <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums text-foreground">
+              {total}
             </p>
-          ))}
-          {c.by_feature.length > 0 && (
-            <ul className="flex flex-wrap gap-1.5" aria-label="Custo por recurso">
-              {c.by_feature.slice(0, 8).map((f) => (
-                <li
-                  key={`${f.label}-${f.kind}-${f.currency}`}
-                  className="flex items-center gap-1.5 rounded-full border border-border/60 px-2.5 py-0.5 text-xs text-muted-foreground"
-                >
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {c ? `${formatMonth(c.month)} · ao vivo` : "retrato diário"}
+              {` · ${formatInt(audio)} min de áudio`}
+              {c && ` · ${c.clients} cliente${c.clients === 1 ? "" : "s"} com custo`}
+            </p>
+          </div>
+        </div>
+        {t && t.total > 0 && (
+          <div className="w-full max-w-xl space-y-2">
+            <BarraTipos parts={t} escala={t.total} className="h-3" />
+            <ul className="flex flex-wrap gap-x-5 gap-y-1 text-xs" aria-label="Divisão do custo">
+              {TIPOS.filter((k) => t[k] > 0).map((k) => (
+                <li key={k} className="flex items-center gap-1.5 text-muted-foreground">
                   <span
                     aria-hidden="true"
-                    className="size-2 rounded-full"
-                    style={{ backgroundColor: CUSTO_TIPO[f.kind].color }}
+                    className="size-2.5 rounded-full"
+                    style={{ backgroundColor: CUSTO_TIPO[k].color }}
                   />
-                  {f.label}{" "}
-                  <span className="font-medium tabular-nums text-foreground">
-                    {money(f.value, f.currency)}
+                  {CUSTO_TIPO[k].label}
+                  <span className="font-semibold tabular-nums text-foreground">
+                    {money(t[k], cur)}
                   </span>
+                  <span className="tabular-nums">({pct(t[k], t.total)}%)</span>
                 </li>
               ))}
             </ul>
-          )}
-          <Legenda />
-        </div>
-        {c.rows.length ? (
-          <>
-            <Table head={["Empresa", "Total", "IA", "Voz", "Outros", "Áudio", "De onde veio"]}>
-              {rows.map((r) => (
-                <tr key={r.id ?? `sistema-${r.currency}`}>
-                  <td>
-                    {r.id ? (
-                      <Company id={r.id} name={r.name} direct={r.direct} />
-                    ) : (
-                      <span className="font-medium text-foreground">{r.name}</span>
-                    )}{" "}
-                    {r.suspended && (
-                      <Badge tone="danger" dot>
-                        suspensa
-                      </Badge>
-                    )}
-                    <p className="text-xs text-muted-foreground">
-                      {r.id ? r.partner || "cliente direto" : "agentes do sistema"}
-                    </p>
-                  </td>
-                  <td className="whitespace-nowrap tabular-nums">
-                    <span className="font-semibold text-foreground">
-                      {money(r.total, r.currency)}
-                    </span>
-                    <DivisaoCusto parts={r} total={r.total} />
-                  </td>
-                  <td className="whitespace-nowrap tabular-nums">{money(r.ia, r.currency)}</td>
-                  <td className="whitespace-nowrap tabular-nums">{money(r.voz, r.currency)}</td>
-                  <td className="whitespace-nowrap tabular-nums">{money(r.outros, r.currency)}</td>
-                  <td className="whitespace-nowrap tabular-nums">
-                    {r.audio_minutes ? `${formatInt(r.audio_minutes)} min` : "—"}
-                  </td>
-                  <td className="text-xs text-muted-foreground">
-                    {r.features
-                      .slice(0, 3)
-                      .map((f) => `${f.label} ${money(f.value, r.currency)}`)
-                      .join(" · ")}
-                  </td>
-                </tr>
-              ))}
-            </Table>
-            {c.rows.length > CUSTO_LINHAS && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="mt-3"
-                onClick={() => setTodos((v) => !v)}
-              >
-                {todos ? "Ver só os maiores" : `Ver todos (${c.rows.length})`}
-              </Button>
-            )}
-            <p className="mt-4 border-t border-border/50 pt-3 text-xs text-muted-foreground">
-              Voz = ligações do agente de voz, números de telefone e áudio sintetizado. Outros =
-              prospecção no Google Maps. O resto é IA (atendimento, transcrição, imagens, resumos,
-              base de conhecimento). Conta ao vivo das chamadas registradas; o total do cartão acima
-              vem do retrato diário e pode estar algumas horas atrás.
-            </p>
-          </>
-        ) : (
-          <Muted>Nenhum custo registrado neste mês.</Muted>
+          </div>
         )}
-      </Box>
-    </div>
+      </div>
+
+      {!costs.ok ? (
+        <div className="p-4">
+          <Unavailable what="Custo por cliente" error={costs.error} />
+        </div>
+      ) : !clientes.length && !recursos.length ? (
+        <div className="p-4">
+          <Muted>Nenhum custo registrado neste mês.</Muted>
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-6 p-4 lg:grid-cols-2">
+            <div className="min-w-0">
+              <h4 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                De quais clientes
+              </h4>
+              <ol className="space-y-3" aria-label="Clientes com mais custo">
+                {clientes.slice(0, TOPO).map((r) => (
+                  <li key={r.id ?? "sistema"} className="space-y-1">
+                    <div className="flex items-baseline justify-between gap-3 text-sm">
+                      <Nome r={r} />
+                      <span className="shrink-0 font-semibold tabular-nums text-foreground">
+                        {money(r.total, cur)}
+                        <span className="ml-1 text-xs font-normal text-muted-foreground">
+                          {pct(r.total, t?.total ?? 0)}%
+                        </span>
+                      </span>
+                    </div>
+                    <BarraTipos parts={r} escala={maior} className="h-2" />
+                    <p className="text-xs text-muted-foreground">
+                      {r.features
+                        .slice(0, 3)
+                        .map((f) => `${f.label} ${money(f.value, cur)}`)
+                        .join(" · ")}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <div className="min-w-0">
+              <h4 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Em quê
+              </h4>
+              <ul className="space-y-3" aria-label="Custo por recurso">
+                {recursos.map((f) => (
+                  <li key={`${f.label}-${f.kind}`} className="space-y-1">
+                    <div className="flex items-baseline justify-between gap-3 text-sm">
+                      <span className="min-w-0 truncate text-foreground">
+                        {f.label}
+                        <span className="ml-1.5 text-xs text-muted-foreground">
+                          {CUSTO_TIPO[f.kind].label}
+                        </span>
+                      </span>
+                      <span className="shrink-0 font-semibold tabular-nums text-foreground">
+                        {money(f.value, cur)}
+                      </span>
+                    </div>
+                    <BarraTipos
+                      parts={{ [f.kind]: f.value }}
+                      escala={maiorRecurso}
+                      className="h-2"
+                    />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+          {c && c.rows.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 border-t border-border/60 px-4 py-3">
+              <Button variant="outline" size="sm" onClick={() => setTodos((v) => !v)}>
+                {todos ? "Esconder a tabela" : `Ver todos os clientes (${c.rows.length})`}
+              </Button>
+              <Link
+                to="/custos"
+                className="text-sm font-medium text-primary underline-offset-2 hover:underline"
+              >
+                Abrir o Financeiro
+              </Link>
+            </div>
+          )}
+          {todos && c && (
+            <div className="border-t border-border/60 p-4">
+              <TabelaCustos rows={c.rows} />
+            </div>
+          )}
+          <p className="border-t border-border/50 px-4 py-3 text-xs text-muted-foreground">
+            Voz = ligações do agente de voz, números de telefone e áudio sintetizado. Outros =
+            prospecção no Google Maps. O resto é IA (atendimento, transcrição, imagens, resumos,
+            base de conhecimento). Conta ao vivo das chamadas registradas; o detalhe linha a linha
+            está em Registros de uso, no Django Admin.
+          </p>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -1114,16 +1211,15 @@ function Body({ d }: { d: StaffDashboard }) {
         hint="Quem usa, quanto trafega, quais canais precisam de atenção e de qual cliente vem o custo de IA e voz."
       >
         {d.overview.ok ? (
-          <Overview o={d.overview.data} />
+          <Overview o={d.overview.data}>
+            {d.costs && <PainelCusto costs={d.costs} retrato={d.overview.data} />}
+          </Overview>
         ) : (
-          <Unavailable what="Visão geral" error={d.overview.error} />
+          <>
+            <Unavailable what="Visão geral" error={d.overview.error} />
+            {d.costs && <PainelCusto costs={d.costs} />}
+          </>
         )}
-        {d.costs &&
-          (d.costs.ok ? (
-            <Custos c={d.costs.data} />
-          ) : (
-            <Unavailable what="Custo por cliente" error={d.costs.error} />
-          ))}
       </Section>
       <Section
         id="parceiros"

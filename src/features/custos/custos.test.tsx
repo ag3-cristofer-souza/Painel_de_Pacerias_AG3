@@ -56,7 +56,7 @@ describe("Custos (onda 7, adendo mu)", () => {
       "Valores estimados. O valor real será informado na cobrança."
     );
     const menu = screen.getByRole("navigation", { name: "Menu" });
-    expect(within(menu).getByRole("link", { name: "Custos" })).toBeInTheDocument();
+    expect(within(menu).getByRole("link", { name: "Financeiro" })).toBeInTheDocument();
     expect(within(menu).getByRole("link", { name: "Mensalidades em atraso" })).toBeInTheDocument();
     for (const fechado of [
       "Chamados",
@@ -71,7 +71,7 @@ describe("Custos (onda 7, adendo mu)", () => {
 
   it("sem câmbio, só em dólar", async () => {
     vi.mocked(partnersApi.me).mockResolvedValue(
-      staffPanel({ support_level: "n3", can_see_costs: true })
+      staffPanel({ support_level: "n2", can_see_costs: true }) // admin global (N2 + superusuário)
     );
     vi.mocked(costsApi.exchangeRate).mockResolvedValue({
       status: "unavailable",
@@ -95,15 +95,16 @@ describe("Custos (onda 7, adendo mu)", () => {
     );
   });
 
-  it("N1 e parceiro não veem a tela", async () => {
+  it("N1, N3 e parceiro não veem a tela (adendo of: o N3 saiu)", async () => {
     for (const panel of [
       staffPanel({ support_level: "n1", can_see_costs: false }),
+      staffPanel({ support_level: "n3", can_see_costs: false, can_order_numbers: true }),
       partnerPanel(),
     ]) {
       vi.mocked(partnersApi.me).mockResolvedValue(panel);
       const { unmount } = renderApp("/custos");
       await screen.findByRole("navigation", { name: "Menu" });
-      expect(screen.queryByRole("link", { name: "Custos" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Financeiro" })).not.toBeInTheDocument();
       unmount();
     }
     expect(costsApi.summary).not.toHaveBeenCalled();
