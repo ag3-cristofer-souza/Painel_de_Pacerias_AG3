@@ -188,6 +188,8 @@ const costKind = z.enum(["ia", "voz", "outros"]);
 
 /** Custo de IA e voz por cliente no mês (adendo oe do backend), ao vivo de `usage_logs`. `id` nulo = agentes do sistema. */
 const costsSchema = z.object({
+  /** Alertas de consumo do mês ainda não vistos (adendo oi); ausente no backend antigo. */
+  alerts_open: num.optional(),
   month: z.string(),
   clients: num,
   totals: z.array(z.object({ currency: z.string(), total: num, ia: num, voz: num, outros: num })),

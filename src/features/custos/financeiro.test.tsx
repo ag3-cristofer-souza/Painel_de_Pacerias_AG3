@@ -1,6 +1,12 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { costsApi, type Margin, type MarginRow } from "@/api/costs";
+import {
+  costsApi,
+  type CostLimits,
+  type FinanceAlert,
+  type Margin,
+  type MarginRow,
+} from "@/api/costs";
 import { partnersApi } from "@/api/partners";
 import { setToken } from "@/lib/session";
 import { renderApp, staffPanel } from "@/test/render";
@@ -29,6 +35,12 @@ vi.mock("@/api/costs", async (orig) => ({
     companies: vi.fn(),
     margin: vi.fn(),
     history: vi.fn(),
+    alerts: vi.fn(),
+    ackAlert: vi.fn(),
+    limits: vi.fn(),
+    setDefaultLimit: vi.fn(),
+    setCompanyLimit: vi.fn(),
+    clearCompanyLimit: vi.fn(),
   },
 }));
 
@@ -95,7 +107,7 @@ beforeEach(() => {
 });
 
 async function abrir(
-  aba: "Por cliente e provedor" | "Fatura OpenAI e registros" | "Margem" | "Histórico"
+  aba: "Por cliente e provedor" | "Fatura OpenAI e registros" | "Margem" | "Histórico" | "Alertas"
 ) {
   renderApp("/custos");
   fireEvent.click(await screen.findByRole("tab", { name: aba }));
@@ -393,5 +405,138 @@ describe("Financeiro — margem e histórico (adendo oh)", () => {
     await waitFor(() => expect(costsApi.history).toHaveBeenLastCalledWith(12, "a"));
     fireEvent.change(screen.getByLabelText("Quantos meses"), { target: { value: "24" } });
     await waitFor(() => expect(costsApi.history).toHaveBeenLastCalledWith(24, "a"));
+  });
+});
+
+const alerta = (over: Partial<FinanceAlert>): FinanceAlert => ({
+  id: "al1",
+  company_id: "a",
+  name: "Cliente A",
+  partner: "",
+  direct: true,
+  month: "2026-12-01",
+  kind: "limit",
+  kind_label: "Passou do teto",
+  cost: 150,
+  limit: 100,
+  previous_cost: null,
+  growth_pct: null,
+  threshold_pct: null,
+  created_at: "2026-12-07T09:00:00Z",
+  notified_at: "2026-12-07T09:00:01Z",
+  acknowledged_at: null,
+  acknowledged_by_name: "",
+  ...over,
+});
+const limites: CostLimits = {
+  default: { limit: 100, growth_pct: 50, min_cost: 50 },
+  companies: [
+    {
+      company_id: "b",
+      name: "Cliente B",
+      limit: 80,
+      growth_pct: null,
+      updated_at: "2026-12-07T09:00:00Z",
+    },
+  ],
+};
+
+describe("Financeiro — alertas de consumo e tetos (adendo oi)", () => {
+  beforeEach(() => {
+    vi.mocked(costsApi.alerts)
+      .mockReset()
+      .mockResolvedValue({
+        month: "2026-12-01",
+        open: 1,
+        rows: [
+          alerta({}),
+          alerta({
+            id: "al2",
+            company_id: "b",
+            name: "Cliente B",
+            partner: "Parceiro Alfa",
+            direct: false,
+            kind: "growth",
+            kind_label: "Cresceu sobre o mês anterior",
+            cost: 90,
+            limit: null,
+            previous_cost: 50,
+            growth_pct: 80,
+            threshold_pct: 50,
+            acknowledged_at: "2026-12-07T10:00:00Z",
+            acknowledged_by_name: "Fin",
+          }),
+        ],
+      });
+    vi.mocked(costsApi.limits).mockReset().mockResolvedValue(limites);
+    vi.mocked(costsApi.ackAlert)
+      .mockReset()
+      .mockResolvedValue(alerta({ acknowledged_at: "x" }));
+    vi.mocked(costsApi.setDefaultLimit).mockReset().mockResolvedValue(limites);
+    vi.mocked(costsApi.setCompanyLimit).mockReset().mockResolvedValue(limites);
+    vi.mocked(costsApi.clearCompanyLimit)
+      .mockReset()
+      .mockResolvedValue({ ...limites, companies: [] });
+  });
+
+  it("lista os alertas com o motivo escrito, marca como visto e mostra quem viu", async () => {
+    await abrir("Alertas");
+    const lista = await screen.findByRole("region", { name: "Alertas de consumo" });
+    const tabela = (await within(lista).findByText("Cliente B")).closest("table") as HTMLElement;
+    expect(within(tabela).getByText("Passou do teto")).toBeInTheDocument();
+    expect(within(tabela).getByText(/teto R\$\s*100,00/)).toBeInTheDocument();
+    expect(within(tabela).getByText(/\+80% \(limite 50%\)/)).toBeInTheDocument();
+    expect(within(tabela).getByText("Visto por Fin")).toBeInTheDocument();
+    expect(within(tabela).queryByRole("link", { name: "Cliente B" })).not.toBeInTheDocument();
+    fireEvent.click(
+      within(tabela).getByRole("button", { name: "Marcar como visto o alerta de Cliente A" })
+    );
+    await waitFor(() => expect(costsApi.ackAlert).toHaveBeenCalled());
+    expect(vi.mocked(costsApi.ackAlert).mock.calls[0]![0]).toBe("al1");
+  });
+
+  it("tetos: valida e salva o padrão em reais; teto por cliente e volta ao padrão", async () => {
+    await abrir("Alertas");
+    const padrao = await screen.findByRole("form", { name: "Teto padrão" });
+    expect(within(padrao).getByLabelText("Teto do mês (R$)")).toHaveValue("100,00");
+    fireEvent.change(within(padrao).getByLabelText("Crescimento sobre o mês anterior (%)"), {
+      target: { value: "0" },
+    });
+    fireEvent.click(within(padrao).getByRole("button", { name: "Salvar o padrão" }));
+    expect(await within(padrao).findByText(/Crescimento inválido/)).toBeInTheDocument();
+    expect(costsApi.setDefaultLimit).not.toHaveBeenCalled();
+
+    fireEvent.change(within(padrao).getByLabelText("Teto do mês (R$)"), {
+      target: { value: "1.500,50" },
+    });
+    fireEvent.change(within(padrao).getByLabelText("Crescimento sobre o mês anterior (%)"), {
+      target: { value: "" },
+    });
+    fireEvent.click(within(padrao).getByRole("button", { name: "Salvar o padrão" }));
+    await waitFor(() =>
+      expect(vi.mocked(costsApi.setDefaultLimit).mock.calls[0]![0]).toEqual({
+        limit: 1500.5,
+        growth_pct: null,
+        min_cost: 50,
+      })
+    );
+
+    const cliente = screen.getByRole("form", { name: "Teto de um cliente" });
+    await within(cliente).findByRole("option", { name: "Cliente A" });
+    fireEvent.change(within(cliente).getByLabelText("Cliente do teto"), { target: { value: "a" } });
+    fireEvent.change(within(cliente).getByLabelText("Teto (R$)"), { target: { value: "300" } });
+    fireEvent.click(within(cliente).getByRole("button", { name: "Salvar" }));
+    await waitFor(() =>
+      expect(costsApi.setCompanyLimit).toHaveBeenCalledWith("a", { limit: 300, growth_pct: null })
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Voltar Cliente B ao padrão" }));
+    await waitFor(() => expect(vi.mocked(costsApi.clearCompanyLimit).mock.calls[0]![0]).toBe("b"));
+    expect(await screen.findByText("Todos os clientes usam o padrão.")).toBeInTheDocument();
+  });
+
+  it("aba pelo endereço: /custos?aba=alertas abre os alertas", async () => {
+    renderApp("/custos?aba=alertas");
+    expect(await screen.findByRole("region", { name: "Alertas de consumo" })).toBeInTheDocument();
   });
 });

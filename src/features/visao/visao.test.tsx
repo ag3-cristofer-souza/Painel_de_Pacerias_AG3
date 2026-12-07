@@ -255,6 +255,34 @@ describe("Visão AG3 (adendo lz)", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("alertas de consumo não vistos aparecem no quadro de custo com o atalho (adendo oi)", async () => {
+    vi.mocked(partnersApi.me).mockResolvedValue(staffPanel());
+    vi.mocked(staffApi.dashboard).mockResolvedValue({
+      ...painel(false),
+      costs: {
+        ok: true,
+        ms: 6,
+        data: {
+          alerts_open: 2,
+          month: "2026-12-01",
+          clients: 0,
+          totals: [],
+          by_feature: [],
+          rows: [],
+        },
+      },
+    });
+    renderApp("/visao-ag3");
+    const quadro = await screen.findByRole("region", { name: "Custo de IA e voz no mês" });
+    expect(
+      within(quadro).getByText("2 alertas de consumo não vistos neste mês")
+    ).toBeInTheDocument();
+    expect(within(quadro).getByRole("link", { name: "Ver os alertas" })).toHaveAttribute(
+      "href",
+      "/custos?aba=alertas"
+    );
+  });
+
   it("custo por cliente indisponível mostra o aviso sem derrubar a tela", async () => {
     vi.mocked(partnersApi.me).mockResolvedValue(staffPanel());
     vi.mocked(staffApi.dashboard).mockResolvedValue({

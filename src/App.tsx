@@ -10,6 +10,7 @@ import { LoginPage } from "@/features/auth/LoginPage";
 import { BrandProvider } from "@/features/marca/BrandProvider";
 import { MarcaPage } from "@/features/marca/MarcaPage";
 import { ArtigosPage } from "@/features/artigos/ArtigosPage";
+import { BaloesPage } from "@/features/baloes/BaloesPage";
 import { RequireAuth } from "@/features/auth/RequireAuth";
 import { CarteiraPage } from "@/features/carteira/CarteiraPage";
 import { ChamadoPage } from "@/features/chamados/ChamadoPage";
@@ -63,6 +64,7 @@ export function AppRoutes() {
             <Route path="/marca" element={<MarcaPage />} />
             <Route path="/auditoria" element={<AuditoriaPage />} />
             <Route path="/artigos" element={<ArtigosPage />} />
+            <Route path="/baloes" element={<BaloesPage />} />
             <Route path="/conta" element={<ContaPage />} />
           </Route>
         </Route>

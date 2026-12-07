@@ -283,6 +283,52 @@ const historySchema = z.object({
 });
 export type FinanceHistory = z.infer<typeof historySchema>;
 
+// ── Financeiro: alertas de consumo e tetos (adendo oi) — valores em reais ──
+const financeAlertSchema = z.object({
+  id: z.string(),
+  company_id: z.string(),
+  name: z.string(),
+  partner: z.string(),
+  direct: z.boolean(),
+  month: z.string(),
+  kind: z.enum(["limit", "growth"]),
+  kind_label: z.string(),
+  cost: z.number(),
+  limit: z.number().nullable(),
+  previous_cost: z.number().nullable(),
+  growth_pct: z.number().nullable(),
+  threshold_pct: z.number().nullable(),
+  created_at: z.string(),
+  notified_at: z.string().nullable(),
+  acknowledged_at: z.string().nullable(),
+  acknowledged_by_name: z.string(),
+});
+export type FinanceAlert = z.infer<typeof financeAlertSchema>;
+
+const financeAlertsSchema = z.object({
+  month: z.string(),
+  open: z.number(),
+  rows: z.array(financeAlertSchema),
+});
+
+const limitsSchema = z.object({
+  default: z.object({
+    limit: z.number().nullable(),
+    growth_pct: z.number().nullable(),
+    min_cost: z.number(),
+  }),
+  companies: z.array(
+    z.object({
+      company_id: z.string(),
+      name: z.string(),
+      limit: z.number().nullable(),
+      growth_pct: z.number().nullable(),
+      updated_at: z.string(),
+    })
+  ),
+});
+export type CostLimits = z.infer<typeof limitsSchema>;
+
 export const costsApi = {
   summary: async (period: CostPeriod) =>
     (await api.get("/admin/costs/summary", z.object({ data: summarySchema }), { period })).data,
@@ -326,5 +372,40 @@ export const costsApi = {
         months,
         company_id: companyId,
       })
+    ).data,
+
+  /** Alertas de consumo do mês (não vistos primeiro). */
+  alerts: async (month?: string) =>
+    (await api.get("/admin/costs/alerts", z.object({ data: financeAlertsSchema }), { month })).data,
+  ackAlert: async (id: string) =>
+    (
+      await api.post(
+        `/admin/costs/alerts/${encodeURIComponent(id)}/ack`,
+        z.object({ data: financeAlertSchema })
+      )
+    ).data,
+  limits: async () => (await api.get("/admin/costs/limits", z.object({ data: limitsSchema }))).data,
+  setDefaultLimit: async (body: {
+    limit: number | null;
+    growth_pct: number | null;
+    min_cost: number | null;
+  }) => (await api.put("/admin/costs/limits/default", z.object({ data: limitsSchema }), body)).data,
+  setCompanyLimit: async (
+    companyId: string,
+    body: { limit: number | null; growth_pct: number | null }
+  ) =>
+    (
+      await api.put(
+        `/admin/costs/limits/companies/${encodeURIComponent(companyId)}`,
+        z.object({ data: limitsSchema }),
+        body
+      )
+    ).data,
+  clearCompanyLimit: async (companyId: string) =>
+    (
+      await api.delete(
+        `/admin/costs/limits/companies/${encodeURIComponent(companyId)}`,
+        z.object({ data: limitsSchema })
+      )
     ).data,
 };

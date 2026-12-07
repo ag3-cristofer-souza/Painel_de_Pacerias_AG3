@@ -44,9 +44,11 @@ describe("menu por quem está no painel", () => {
       "Mensalidades em atraso",
       "Auditoria",
       "Artigos de ajuda",
+      "Balões explicativos",
       "Minha conta",
     ]);
     expect(canSee(staffPanel(), "/equipe")).toBe(false);
+    expect(canSee(partnerPanel(), "/baloes")).toBe(false); // balões são gerais: só a equipe AG3 (adendo og)
     expect(canSee(staffPanel(), "/marca")).toBe(false);
     expect(canSee(partnerPanel(), "/visao-ag3")).toBe(false); // parceiro não vê a Visão AG3
   });

@@ -5,6 +5,8 @@ import { COST_PERIODS, costsApi, type CostPeriod } from "@/api/costs";
 import { formatDateTime, formatInt } from "@/lib/format";
 import { EmptyState, ErrorText } from "@/ui/feedback";
 import { PageHeader } from "@/ui/page";
+import { useSearchParams } from "react-router-dom";
+import { Alertas } from "./Alertas";
 import { Detalhes } from "./Detalhes";
 import { Historico } from "./Historico";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./kit";
@@ -194,20 +196,25 @@ function Resumo() {
   );
 }
 
+const ABAS = ["resumo", "margem", "historico", "alertas", "clientes", "detalhes"];
+
 export function CustosPage() {
+  const [params] = useSearchParams();
+  const aba = params.get("aba") ?? "";
   return (
     <>
       <PageHeader title="Financeiro">
         O que a AG3 gasta com os provedores (IA, voz, WhatsApp e dados), por cliente — diretos e dos
-        parceiros —, a margem sobre o que foi cobrado no Asaas, o histórico mês a mês, o
-        demonstrativo de cada cliente e a conferência com a fatura da OpenAI. Só o admin global e o
-        financeiro da AG3.
+        parceiros —, a margem sobre o que foi cobrado no Asaas, o histórico mês a mês, os alertas de
+        consumo, o demonstrativo de cada cliente e a conferência com a fatura da OpenAI. Só o admin
+        global e o financeiro da AG3.
       </PageHeader>
-      <Tabs defaultValue="resumo">
+      <Tabs defaultValue={ABAS.includes(aba) ? aba : "resumo"}>
         <TabsList>
           <TabsTrigger value="resumo">Resumo</TabsTrigger>
           <TabsTrigger value="margem">Margem</TabsTrigger>
           <TabsTrigger value="historico">Histórico</TabsTrigger>
+          <TabsTrigger value="alertas">Alertas</TabsTrigger>
           <TabsTrigger value="clientes">Por cliente e provedor</TabsTrigger>
           <TabsTrigger value="detalhes">Fatura OpenAI e registros</TabsTrigger>
         </TabsList>
@@ -219,6 +226,9 @@ export function CustosPage() {
         </TabsContent>
         <TabsContent value="historico">
           <Historico />
+        </TabsContent>
+        <TabsContent value="alertas">
+          <Alertas />
         </TabsContent>
         <TabsContent value="clientes">
           <PorCliente />

@@ -9,6 +9,7 @@ import {
   Gauge,
   ScrollText,
   LifeBuoy,
+  MessageSquareText,
   Palette,
   UserRound,
   Users,
@@ -77,6 +78,13 @@ export const NAV_ITEMS: NavItem[] = [
     visible: (p) => notFinance(p) && canSeeAudit(p),
   },
   { to: "/artigos", label: "Artigos de ajuda", icon: BookOpen, visible: notFinance },
+  // balões explicativos do app (adendo og): textos gerais, só a equipe AG3 edita
+  {
+    to: "/baloes",
+    label: "Balões explicativos",
+    icon: MessageSquareText,
+    visible: (p) => p.kind === "ag3" && notFinance(p),
+  },
   { to: "/conta", label: "Minha conta", icon: UserRound, visible: always },
 ];
 

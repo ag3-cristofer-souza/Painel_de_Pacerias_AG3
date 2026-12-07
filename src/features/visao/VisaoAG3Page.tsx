@@ -1104,6 +1104,23 @@ export function PainelCusto({
         )}
       </div>
 
+      {c?.alerts_open ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-warning/10 px-4 py-2.5 text-sm">
+          <span className="flex items-center gap-2 text-foreground">
+            <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden="true" />
+            {c.alerts_open === 1
+              ? "1 alerta de consumo não visto neste mês"
+              : `${formatInt(c.alerts_open)} alertas de consumo não vistos neste mês`}
+          </span>
+          <Link
+            to="/custos?aba=alertas"
+            className="text-sm font-medium text-primary hover:underline"
+          >
+            Ver os alertas
+          </Link>
+        </div>
+      ) : null}
+
       {!costs.ok ? (
         <div className="p-4">
           <Unavailable what="Custo por cliente" error={costs.error} />
