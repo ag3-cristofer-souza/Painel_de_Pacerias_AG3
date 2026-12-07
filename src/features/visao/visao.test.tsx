@@ -90,6 +90,90 @@ describe("Visão AG3 (adendo lz)", () => {
     expect(within(tabela).getByText("Parceiro Alfa")).toBeInTheDocument();
   });
 
+  it("marketing dos clientes: o que olhar primeiro; bloco fora não derruba a tela (adendo nu)", async () => {
+    vi.mocked(partnersApi.me).mockResolvedValue(staffPanel());
+    const base = painel(false);
+    vi.mocked(staffApi.dashboard).mockResolvedValue({
+      ...base,
+      marketing: {
+        ok: true,
+        ms: 4,
+        data: {
+          window_days: 7,
+          problems: 1,
+          ads_connected: 2,
+          conversions_active: 1,
+          rows: [
+            {
+              id: "c9",
+              name: "Pixel Parado",
+              partner: "",
+              suspended: false,
+              ads_connected: true,
+              ads_account: "Conta Parada",
+              ads_last_sync_at: "2026-12-04T10:00:00Z",
+              ads_status: "ok",
+              ads_health: "bloqueada",
+              conv_active: true,
+              conv_dataset: false,
+              conv_sent: 0,
+              conv_refused: 1,
+              conv_skipped: 0,
+              conv_stuck: 3,
+              conv_last_sent_at: null,
+              problems: ["sincronização parada", "3 conversão(ões) parada(s) na fila"],
+              direct: true,
+            },
+            {
+              id: "c8",
+              name: "Em Dia",
+              partner: "Parceiro Alfa",
+              suspended: false,
+              ads_connected: true,
+              ads_account: "Conta Boa",
+              ads_last_sync_at: "2026-12-07T10:00:00Z",
+              ads_status: "ok",
+              ads_health: "ok",
+              conv_active: false,
+              conv_dataset: false,
+              conv_sent: 0,
+              conv_refused: 0,
+              conv_skipped: 0,
+              conv_stuck: 0,
+              conv_last_sent_at: null,
+              problems: [],
+              direct: false,
+            },
+          ],
+        },
+      },
+    });
+    renderApp("/visao-ag3");
+    const tabela = (await screen.findByText("Pixel Parado")).closest("table") as HTMLElement;
+    expect(within(tabela).getByRole("link", { name: "Pixel Parado" })).toHaveAttribute(
+      "href",
+      "/clientes/c9"
+    );
+    expect(within(tabela).getByText("conta bloqueada")).toBeInTheDocument();
+    expect(within(tabela).getByText("sem dataset")).toBeInTheDocument();
+    expect(within(tabela).getByText("3 conversão(ões) parada(s) na fila")).toBeInTheDocument();
+    expect(within(tabela).queryByRole("link", { name: "Em Dia" })).not.toBeInTheDocument();
+    expect(within(tabela).getByText("ok")).toBeInTheDocument();
+  });
+
+  it("marketing dos clientes indisponível mostra o aviso", async () => {
+    vi.mocked(partnersApi.me).mockResolvedValue(staffPanel());
+    vi.mocked(staffApi.dashboard).mockResolvedValue({
+      ...painel(false),
+      marketing: { ok: false, ms: 3, error: "QueryCanceled" },
+    });
+    renderApp("/visao-ag3");
+    expect(
+      await screen.findByText(/Marketing dos clientes indisponível: QueryCanceled/)
+    ).toBeInTheDocument();
+    expect(screen.getByText("Loja Direta")).toBeInTheDocument();
+  });
+
   it("sem a saúde (N1), a seção não aparece", async () => {
     vi.mocked(partnersApi.me).mockResolvedValue(staffPanel({ support_level: "n1" }));
     vi.mocked(staffApi.dashboard).mockResolvedValue(painel(false));

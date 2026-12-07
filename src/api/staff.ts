@@ -151,6 +151,38 @@ const onboardingSchema = z.object({
   ),
 });
 
+/** Marketing dos clientes (adendo nu do backend): Meta Ads e conversões à Meta de quem tem algum dos dois ligado. */
+const marketingSchema = z.object({
+  window_days: num,
+  problems: num,
+  ads_connected: num,
+  conversions_active: num,
+  rows: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      partner: z.string(),
+      suspended: z.boolean(),
+      ads_connected: z.boolean(),
+      ads_account: z.string(),
+      ads_last_sync_at: z.string().nullable(),
+      ads_status: z.string(),
+      /** ok | atencao | bloqueada | "" (sem leitura) */
+      ads_health: z.string(),
+      conv_active: z.boolean(),
+      conv_dataset: z.boolean(),
+      conv_sent: num,
+      conv_refused: num,
+      conv_skipped: num,
+      /** Esperando envio há mais de 30 min: worker de conversões parado. */
+      conv_stuck: num,
+      conv_last_sent_at: z.string().nullable(),
+      problems: z.array(z.string()),
+      direct: z.boolean(),
+    })
+  ),
+});
+
 const dashboardSchema = z.object({
   generated_at: z.string(),
   ms: num,
@@ -158,6 +190,8 @@ const dashboardSchema = z.object({
   overview: block(overviewSchema),
   partners: block(partnersSchema),
   onboarding: block(onboardingSchema),
+  /** Opcional: backend anterior ao adendo nu não manda. */
+  marketing: block(marketingSchema).optional(),
 });
 
 export type StaffDashboard = z.infer<typeof dashboardSchema>;
@@ -165,6 +199,7 @@ export type DashboardHealth = z.infer<typeof healthSchema>;
 export type DashboardOverview = z.infer<typeof overviewSchema>;
 export type DashboardPartners = z.infer<typeof partnersSchema>;
 export type DashboardOnboarding = z.infer<typeof onboardingSchema>;
+export type DashboardMarketing = z.infer<typeof marketingSchema>;
 
 export const staffApi = {
   /** `refresh`: refaz agora em vez de usar o retrato de até 1 minuto. */

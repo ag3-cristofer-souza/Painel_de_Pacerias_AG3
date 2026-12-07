@@ -29,6 +29,7 @@ import { Link } from "react-router-dom";
 import {
   staffApi,
   type DashboardHealth,
+  type DashboardMarketing,
   type DashboardOnboarding,
   type DashboardOverview,
   type DashboardPartners,
@@ -828,6 +829,124 @@ function Onboarding({ b }: { b: DashboardOnboarding }) {
   );
 }
 
+const SAUDE_CONTA: Record<string, { label: string; tone: Tone }> = {
+  ok: { label: "conta ok", tone: "success" },
+  atencao: { label: "conta pede atenção", tone: "warning" },
+  bloqueada: { label: "conta bloqueada", tone: "danger" },
+};
+
+/** Marketing dos clientes (adendo nu): para o suporte achar pixel parado, token vencido ou conta bloqueada. */
+export function Marketing({ m }: { m: DashboardMarketing }) {
+  return (
+    <Box
+      title="Marketing dos clientes"
+      count={m.problems}
+      countTone={m.problems ? "warning" : "success"}
+    >
+      <p className="mb-4 text-sm text-muted-foreground">
+        {m.ads_connected} com Meta Ads conectado, {m.conversions_active} com conversões ligadas,{" "}
+        {m.problems} com algo a olhar. Envios à Meta dos últimos {m.window_days} dias.
+      </p>
+      {m.rows.length ? (
+        <>
+          <Table
+            head={[
+              "Empresa",
+              "Meta Ads",
+              "Último sync",
+              "Conversões",
+              "Enviadas",
+              "Recusadas",
+              "Na fila",
+              "O que olhar",
+            ]}
+          >
+            {m.rows.map((r) => {
+              const saude = SAUDE_CONTA[r.ads_health];
+              return (
+                <tr key={r.id}>
+                  <td>
+                    <Company id={r.id} name={r.name} direct={r.direct} />{" "}
+                    {r.suspended && (
+                      <Badge tone="danger" dot>
+                        suspensa
+                      </Badge>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      {r.partner || "cliente direto"}
+                    </p>
+                  </td>
+                  <td>
+                    {r.ads_connected ? (
+                      <>
+                        <span className="text-foreground">{r.ads_account || "conectado"}</span>
+                        {saude && saude.tone !== "success" && (
+                          <p>
+                            <Badge tone={saude.tone}>{saude.label}</Badge>
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">não conectado</span>
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap tabular-nums">
+                    {r.ads_last_sync_at ? formatDateTime(r.ads_last_sync_at) : "—"}
+                    {r.ads_status && r.ads_status !== "ok" && (
+                      <p className="text-xs text-muted-foreground">{r.ads_status}</p>
+                    )}
+                  </td>
+                  <td>
+                    {r.conv_active ? (
+                      <>
+                        ligadas
+                        {!r.conv_dataset && (
+                          <p>
+                            <Badge tone="warning">sem dataset</Badge>
+                          </p>
+                        )}
+                        {r.conv_last_sent_at && (
+                          <p className="text-xs text-muted-foreground">
+                            último envio {formatDateTime(r.conv_last_sent_at)}
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">desligadas</span>
+                    )}
+                  </td>
+                  <td className="tabular-nums">{formatInt(r.conv_sent)}</td>
+                  <td className="tabular-nums">{formatInt(r.conv_refused)}</td>
+                  <td className="tabular-nums">{formatInt(r.conv_stuck)}</td>
+                  <td>
+                    {r.problems.length ? (
+                      <div className="flex flex-wrap gap-1">
+                        {r.problems.map((p) => (
+                          <Badge key={p} tone="warning">
+                            {p}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <Badge tone="success">ok</Badge>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </Table>
+          <p className="mt-4 border-t border-border/50 pt-3 text-xs text-muted-foreground">
+            "Na fila" = conversões esperando envio há mais de 30 minutos: o worker de conversões
+            está parado ou sem réplica. "Recusadas" inclui as que esgotaram as tentativas.
+          </p>
+        </>
+      ) : (
+        <Muted>Nenhum cliente com Meta Ads conectado ou conversões ligadas.</Muted>
+      )}
+    </Box>
+  );
+}
+
 function Body({ d }: { d: StaffDashboard }) {
   return (
     <div className="space-y-10">
@@ -860,13 +979,19 @@ function Body({ d }: { d: StaffDashboard }) {
         id="implantacao"
         icon={Rocket}
         title="Implantação"
-        hint="Empresas novas, o que já fizeram e o próximo passo; e clientes antigos sem conversa no mês."
+        hint="Empresas novas, o que já fizeram e o próximo passo; clientes antigos sem conversa no mês; e o marketing (Meta Ads e conversões) de cada cliente."
       >
         {d.onboarding.ok ? (
           <Onboarding b={d.onboarding.data} />
         ) : (
           <Unavailable what="Implantação" error={d.onboarding.error} />
         )}
+        {d.marketing &&
+          (d.marketing.ok ? (
+            <Marketing m={d.marketing.data} />
+          ) : (
+            <Unavailable what="Marketing dos clientes" error={d.marketing.error} />
+          ))}
       </Section>
     </div>
   );
