@@ -6,7 +6,9 @@ import { formatDateTime, formatInt } from "@/lib/format";
 import { EmptyState, ErrorText } from "@/ui/feedback";
 import { PageHeader } from "@/ui/page";
 import { Detalhes } from "./Detalhes";
+import { Historico } from "./Historico";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./kit";
+import { Margem } from "./Margem";
 import { PorCliente } from "./PorCliente";
 
 /**
@@ -197,17 +199,26 @@ export function CustosPage() {
     <>
       <PageHeader title="Financeiro">
         O que a AG3 gasta com os provedores (IA, voz, WhatsApp e dados), por cliente — diretos e dos
-        parceiros —, com o demonstrativo de cada um e a conferência com a fatura da OpenAI. Só o
-        admin global e o financeiro da AG3.
+        parceiros —, a margem sobre o que foi cobrado no Asaas, o histórico mês a mês, o
+        demonstrativo de cada cliente e a conferência com a fatura da OpenAI. Só o admin global e o
+        financeiro da AG3.
       </PageHeader>
       <Tabs defaultValue="resumo">
         <TabsList>
           <TabsTrigger value="resumo">Resumo</TabsTrigger>
+          <TabsTrigger value="margem">Margem</TabsTrigger>
+          <TabsTrigger value="historico">Histórico</TabsTrigger>
           <TabsTrigger value="clientes">Por cliente e provedor</TabsTrigger>
           <TabsTrigger value="detalhes">Fatura OpenAI e registros</TabsTrigger>
         </TabsList>
         <TabsContent value="resumo">
           <Resumo />
+        </TabsContent>
+        <TabsContent value="margem">
+          <Margem />
+        </TabsContent>
+        <TabsContent value="historico">
+          <Historico />
         </TabsContent>
         <TabsContent value="clientes">
           <PorCliente />

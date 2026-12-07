@@ -3,7 +3,7 @@ import { api } from "./client";
 
 /**
  * Custos de todos os clientes (plano de papéis D19, onda 7a, adendo na): as rotas `/admin/costs/*` do Django, que aceitam
- * a sessão do Painel para o N3, o financeiro e o admin global da AG3. Valores em dólar, a moeda dos provedores. O consumo
+ * a sessão do Painel para o financeiro e o admin global da AG3 (o N3 saiu no adendo of). Valores em dólar, a moeda dos provedores. O consumo
  * na chave própria do cliente fica fora do total (`client_paid_cost`).
  */
 
@@ -215,6 +215,74 @@ const companyOptionSchema = z.array(
   z.object({ id: z.string(), name: z.string().nullable().optional() })
 );
 
+// ── Financeiro: margem e histórico (adendo oh) — valores em reais, do fechamento mensal ──
+const providerValueSchema = z.object({ provider: z.string(), value: z.number().nullable() });
+
+const marginRowSchema = z.object({
+  company_id: z.string().nullable(),
+  name: z.string(),
+  partner: z.string(),
+  direct: z.boolean(),
+  plan_key: z.string(),
+  revenue_billed: z.number(),
+  revenue_paid: z.number(),
+  revenue_overdue: z.number(),
+  charges: z.number(),
+  cost: z.number().nullable(),
+  instance_cost: z.number(),
+  instances: z.record(z.string(), z.number()),
+  margin: z.number().nullable(),
+  margin_pct: z.number().nullable(),
+  previous_margin: z.number().nullable(),
+  by_provider: z.array(providerValueSchema),
+});
+export type MarginRow = z.infer<typeof marginRowSchema>;
+
+const marginSchema = z.object({
+  month: z.string(),
+  computed_at: z.string().nullable(),
+  closed: z.boolean(),
+  instances_estimated: z.boolean(),
+  usd_brl: z.number().nullable(),
+  usd_brl_date: z.string().nullable(),
+  totals: z.object({
+    revenue_billed: z.number(),
+    revenue_paid: z.number(),
+    revenue_overdue: z.number(),
+    cost: z.number(),
+    margin: z.number(),
+    incomplete: z.boolean(),
+    clients: z.number(),
+    billed_clients: z.number(),
+    losing: z.number(),
+  }),
+  rows: z.array(marginRowSchema),
+  system: marginRowSchema.nullable(),
+});
+export type Margin = z.infer<typeof marginSchema>;
+
+const historyMonthSchema = z.object({
+  month: z.string(),
+  has_data: z.boolean(),
+  closed: z.boolean(),
+  instances_estimated: z.boolean(),
+  incomplete: z.boolean(),
+  revenue_billed: z.number(),
+  revenue_paid: z.number(),
+  cost: z.number(),
+  margin: z.number(),
+  billed_clients: z.number(),
+  by_provider: z.array(providerValueSchema),
+});
+export type HistoryMonth = z.infer<typeof historyMonthSchema>;
+
+const historySchema = z.object({
+  months: z.array(historyMonthSchema),
+  company_id: z.string().nullable(),
+  company_name: z.string().nullable(),
+});
+export type FinanceHistory = z.infer<typeof historySchema>;
+
 export const costsApi = {
   summary: async (period: CostPeriod) =>
     (await api.get("/admin/costs/summary", z.object({ data: summarySchema }), { period })).data,
@@ -247,4 +315,16 @@ export const costsApi = {
     (await api.get("/admin/companies", companyOptionSchema))
       .map((c) => ({ id: c.id, name: c.name || c.id }))
       .sort((a, b) => a.name.localeCompare(b.name)),
+
+  /** Margem do mês por cliente (receita do Asaas − custo), prejuízo primeiro. `month` = AAAA-MM-01. */
+  margin: async (month?: string) =>
+    (await api.get("/admin/costs/margin", z.object({ data: marginSchema }), { month })).data,
+  /** Receita, custo por provedor e margem mês a mês: a AG3 inteira ou um cliente. */
+  history: async (months: number, companyId?: string) =>
+    (
+      await api.get("/admin/costs/history", z.object({ data: historySchema }), {
+        months,
+        company_id: companyId,
+      })
+    ).data,
 };

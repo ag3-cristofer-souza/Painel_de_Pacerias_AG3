@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { costsApi } from "@/api/costs";
+import { costsApi, type Margin, type MarginRow } from "@/api/costs";
 import { partnersApi } from "@/api/partners";
 import { setToken } from "@/lib/session";
 import { renderApp, staffPanel } from "@/test/render";
@@ -27,6 +27,8 @@ vi.mock("@/api/costs", async (orig) => ({
     messages: vi.fn(),
     logs: vi.fn(),
     companies: vi.fn(),
+    margin: vi.fn(),
+    history: vi.fn(),
   },
 }));
 
@@ -92,7 +94,9 @@ beforeEach(() => {
   setToken("ag3s_teste");
 });
 
-async function abrir(aba: "Por cliente e provedor" | "Fatura OpenAI e registros") {
+async function abrir(
+  aba: "Por cliente e provedor" | "Fatura OpenAI e registros" | "Margem" | "Histórico"
+) {
   renderApp("/custos");
   fireEvent.click(await screen.findByRole("tab", { name: aba }));
 }
@@ -253,5 +257,141 @@ describe("Financeiro — fatura OpenAI e registros (adendo of)", () => {
     const barras = await screen.findByRole("list", { name: "Custo oficial por sistema" });
     const itens = within(barras).getAllByRole("listitem");
     expect(itens[0]).toHaveTextContent("Atendimento$20.0067%");
+  });
+});
+
+const linha = (over: Partial<MarginRow>): MarginRow => ({
+  company_id: "a",
+  name: "Cliente A",
+  partner: "",
+  direct: true,
+  plan_key: "pro",
+  revenue_billed: 400,
+  revenue_paid: 300,
+  revenue_overdue: 0,
+  charges: 2,
+  cost: 129.9,
+  instance_cost: 79.9,
+  instances: { "z-api": 1 },
+  margin: 270.1,
+  margin_pct: 67.5,
+  previous_margin: 200,
+  by_provider: [
+    { provider: "z-api", value: 79.9 },
+    { provider: "openai", value: 50 },
+  ],
+  ...over,
+});
+
+const margem = (rows: MarginRow[]): Margin => ({
+  month: "2026-12-01",
+  computed_at: "2026-12-07T09:00:00Z",
+  closed: false,
+  instances_estimated: false,
+  usd_brl: 5,
+  usd_brl_date: "2026-12-04",
+  totals: {
+    revenue_billed: 400,
+    revenue_paid: 300,
+    revenue_overdue: 0,
+    cost: 629.9,
+    margin: -229.9,
+    incomplete: false,
+    clients: rows.length,
+    billed_clients: 1,
+    losing: 1,
+  },
+  rows,
+  system: null,
+});
+
+const mes = (month: string, revenue: number, cost: number) => ({
+  month,
+  has_data: true,
+  closed: month !== "2026-12-01",
+  instances_estimated: false,
+  incomplete: false,
+  revenue_billed: revenue,
+  revenue_paid: revenue,
+  cost,
+  margin: revenue - cost,
+  billed_clients: 1,
+  by_provider: [{ provider: "openai", value: cost }],
+});
+
+describe("Financeiro — margem e histórico (adendo oh)", () => {
+  it("margem: prejuízo primeiro com o selo, cliente de parceiro sem link, detalhe por provedor", async () => {
+    vi.mocked(costsApi.margin).mockResolvedValue(
+      margem([
+        linha({
+          company_id: "b",
+          name: "Cliente B",
+          partner: "Parceiro Alfa",
+          direct: false,
+          revenue_billed: 0,
+          cost: 500,
+          margin: -500,
+          margin_pct: null,
+          previous_margin: null,
+          by_provider: [{ provider: "vapi", value: 500 }],
+        }),
+        linha({}),
+      ])
+    );
+    await abrir("Margem");
+    const tabela = (await screen.findByText("Cliente B")).closest("table") as HTMLElement;
+    const linhas = within(tabela).getAllByRole("row");
+    expect(linhas[1]).toHaveTextContent("Cliente B");
+    expect(linhas[1]).toHaveTextContent("prejuízo");
+    expect(within(tabela).queryByRole("link", { name: "Cliente B" })).not.toBeInTheDocument();
+    expect(within(tabela).getByRole("link", { name: "Cliente A" })).toHaveAttribute(
+      "href",
+      "/clientes/a"
+    );
+    expect(linhas[2]).toHaveTextContent("▲ +R$ 70,10");
+    expect(screen.getByText(/PTAX de 04\/12\/2026/)).toBeInTheDocument();
+    expect(costsApi.margin).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}-01$/));
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver o detalhe de Cliente A" }));
+    const barras = screen.getByRole("list", { name: "Custo por provedor de Cliente A" });
+    expect(within(barras).getAllByRole("listitem")[0]).toHaveTextContent("Z-API");
+    expect(screen.getByText(/1 Z-API/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText("Só prejuízo"));
+    expect(within(tabela).queryByText("Cliente A")).not.toBeInTheDocument();
+    expect(within(tabela).getByText("Cliente B")).toBeInTheDocument();
+  });
+
+  it("margem: sem fechamento mostra o aviso", async () => {
+    vi.mocked(costsApi.margin).mockResolvedValue(margem([]));
+    await abrir("Margem");
+    expect(await screen.findByText("Sem fechamento neste mês")).toBeInTheDocument();
+  });
+
+  it("histórico: colunas com legenda, tabela do mais novo e filtro por cliente", async () => {
+    vi.mocked(costsApi.history).mockResolvedValue({
+      months: [mes("2026-11-01", 1000, 300), mes("2026-12-01", 400, 629.9)],
+      company_id: null,
+      company_name: null,
+    });
+    await abrir("Histórico");
+    expect(
+      await screen.findByRole("img", { name: "Receita cobrada e custo dos provedores por mês" })
+    ).toBeInTheDocument();
+    const legenda = screen.getByRole("list", { name: "Legenda" });
+    expect(legenda).toHaveTextContent("Receita cobrada");
+    expect(legenda).toHaveTextContent("Custo dos provedores");
+    const tabela = screen.getByText("dez/2026", { selector: "td" }).closest("table") as HTMLElement;
+    const linhas = within(tabela).getAllByRole("row");
+    expect(linhas[1]).toHaveTextContent("dez/2026");
+    expect(linhas[1]).toHaveTextContent("(prejuízo)");
+    expect(linhas[2]).toHaveTextContent("fechado");
+    expect(costsApi.history).toHaveBeenLastCalledWith(12, undefined);
+
+    await screen.findByRole("option", { name: "Cliente A" });
+    fireEvent.change(screen.getByLabelText("Cliente do histórico"), { target: { value: "a" } });
+    await waitFor(() => expect(costsApi.history).toHaveBeenLastCalledWith(12, "a"));
+    fireEvent.change(screen.getByLabelText("Quantos meses"), { target: { value: "24" } });
+    await waitFor(() => expect(costsApi.history).toHaveBeenLastCalledWith(24, "a"));
   });
 });
