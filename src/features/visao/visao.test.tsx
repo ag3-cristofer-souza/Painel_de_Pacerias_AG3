@@ -161,6 +161,90 @@ describe("Visão AG3 (adendo lz)", () => {
     expect(within(tabela).getByText("ok")).toBeInTheDocument();
   });
 
+  it("custo de IA e voz por cliente: maior primeiro, divisão e recurso (adendo oe)", async () => {
+    vi.mocked(partnersApi.me).mockResolvedValue(staffPanel());
+    const custo = (
+      id: string | null,
+      name: string,
+      direct: boolean,
+      total: number,
+      ia: number,
+      voz: number,
+      partner = ""
+    ) => ({
+      id,
+      name,
+      partner,
+      suspended: false,
+      currency: "USD",
+      total,
+      ia,
+      voz,
+      outros: 0,
+      audio_minutes: voz ? 20 : 0,
+      features: [
+        {
+          label: voz ? "Agente de voz (ligações)" : "Atendimento por IA",
+          kind: voz ? ("voz" as const) : ("ia" as const),
+          value: total,
+        },
+      ],
+      direct,
+    });
+    vi.mocked(staffApi.dashboard).mockResolvedValue({
+      ...painel(false),
+      costs: {
+        ok: true,
+        ms: 6,
+        data: {
+          month: "2026-12-01",
+          clients: 2,
+          totals: [{ currency: "USD", total: 23.12, ia: 9.12, voz: 14, outros: 0 }],
+          by_feature: [
+            { label: "Agente de voz (ligações)", kind: "voz", currency: "USD", value: 14 },
+            { label: "Atendimento por IA", kind: "ia", currency: "USD", value: 9.12 },
+          ],
+          rows: [
+            custo("c7", "Clínica Voz", true, 14, 0, 14),
+            custo("c6", "Loja Parceira", false, 9, 9, 0, "Parceiro Alfa"),
+            custo(null, "Sem cliente (sistema)", false, 0.12, 0.12, 0),
+          ],
+        },
+      },
+    });
+    renderApp("/visao-ag3");
+    const tabela = (await screen.findByText("Clínica Voz")).closest("table") as HTMLElement;
+    expect(within(tabela).getByRole("link", { name: "Clínica Voz" })).toHaveAttribute(
+      "href",
+      "/clientes/c7"
+    );
+    expect(within(tabela).queryByRole("link", { name: "Loja Parceira" })).not.toBeInTheDocument();
+    expect(within(tabela).getByText("Parceiro Alfa")).toBeInTheDocument();
+    expect(within(tabela).getByText("agentes do sistema")).toBeInTheDocument();
+    const nomes = within(tabela)
+      .getAllByRole("row")
+      .slice(1)
+      .map((r) => r.textContent ?? "");
+    expect(nomes[0]).toContain("Clínica Voz");
+    expect(within(tabela).getByText(/Agente de voz \(ligações\) US\$/)).toBeInTheDocument();
+    const recursos = screen.getByRole("list", { name: "Custo por recurso" });
+    expect(within(recursos).getByText("Atendimento por IA")).toBeInTheDocument();
+    expect(screen.getByText(/no mês de dez\/2026/)).toBeInTheDocument();
+  });
+
+  it("custo por cliente indisponível mostra o aviso sem derrubar a tela", async () => {
+    vi.mocked(partnersApi.me).mockResolvedValue(staffPanel());
+    vi.mocked(staffApi.dashboard).mockResolvedValue({
+      ...painel(false),
+      costs: { ok: false, ms: 3, error: "QueryCanceled" },
+    });
+    renderApp("/visao-ag3");
+    expect(
+      await screen.findByText(/Custo por cliente indisponível: QueryCanceled/)
+    ).toBeInTheDocument();
+    expect(screen.getByText("Loja Direta")).toBeInTheDocument();
+  });
+
   it("marketing dos clientes indisponível mostra o aviso", async () => {
     vi.mocked(partnersApi.me).mockResolvedValue(staffPanel());
     vi.mocked(staffApi.dashboard).mockResolvedValue({

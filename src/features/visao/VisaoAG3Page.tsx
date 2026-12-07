@@ -28,6 +28,8 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   staffApi,
+  type CostKind,
+  type DashboardCosts,
   type DashboardHealth,
   type DashboardMarketing,
   type DashboardOnboarding,
@@ -35,7 +37,7 @@ import {
   type DashboardPartners,
   type StaffDashboard,
 } from "@/api/staff";
-import { formatCost, formatDate, formatDateTime, formatInt } from "@/lib/format";
+import { formatCost, formatDate, formatDateTime, formatInt, formatMonth } from "@/lib/format";
 import type { Tone } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/ui/badge";
@@ -445,7 +447,15 @@ function Overview({ o }: { o: DashboardOverview }) {
           icon={DollarSign}
           value={formatCost(cost)}
           label="custo de IA e voz no mês"
-          extra={`${formatInt(o.audio_minutes)} min de áudio · ${o.snapshot_ago ? `retrato ${o.snapshot_ago}` : "sem retrato ainda"}`}
+          extra={
+            <>
+              {formatInt(o.audio_minutes)} min de áudio ·{" "}
+              {o.snapshot_ago ? `retrato ${o.snapshot_ago}` : "sem retrato ainda"} ·{" "}
+              <a href="#custos" className="text-primary hover:underline">
+                por cliente
+              </a>
+            </>
+          }
         />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
@@ -872,9 +882,7 @@ export function Marketing({ m }: { m: DashboardMarketing }) {
                         suspensa
                       </Badge>
                     )}
-                    <p className="text-xs text-muted-foreground">
-                      {r.partner || "cliente direto"}
-                    </p>
+                    <p className="text-xs text-muted-foreground">{r.partner || "cliente direto"}</p>
                   </td>
                   <td>
                     {r.ads_connected ? (
@@ -947,6 +955,154 @@ export function Marketing({ m }: { m: DashboardMarketing }) {
   );
 }
 
+/** Cores da divisão do custo (mesma paleta validada dos gráficos do painel; o texto ao lado leva o valor). */
+const CUSTO_TIPO: Record<CostKind, { label: string; color: string }> = {
+  ia: { label: "IA", color: "#3b82f6" },
+  voz: { label: "Voz", color: "#d97706" },
+  outros: { label: "Outros", color: "#0d9488" },
+};
+const TIPOS: CostKind[] = ["ia", "voz", "outros"];
+const CUSTO_LINHAS = 10;
+
+const money = (value: number, currency: string) => formatCost({ [currency]: value });
+
+/** Barra fina IA × voz × outros; a proporção é do total da própria linha. */
+function DivisaoCusto({ parts, total }: { parts: Record<CostKind, number>; total: number }) {
+  if (total <= 0) return null;
+  return (
+    <div className="flex h-1.5 w-28 gap-0.5 overflow-hidden rounded-full" aria-hidden="true">
+      {TIPOS.filter((k) => parts[k] > 0).map((k) => (
+        <span
+          key={k}
+          className="h-full first:rounded-l-full last:rounded-r-full"
+          style={{ width: `${(parts[k] / total) * 100}%`, backgroundColor: CUSTO_TIPO[k].color }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function Legenda() {
+  return (
+    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      {TIPOS.map((k) => (
+        <li key={k} className="flex items-center gap-1.5">
+          <span
+            aria-hidden="true"
+            className="size-2 rounded-full"
+            style={{ backgroundColor: CUSTO_TIPO[k].color }}
+          />
+          {CUSTO_TIPO[k].label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Custo de IA e voz por cliente (adendo oe): de onde vem o total do mês, do maior para o menor. */
+export function Custos({ c }: { c: DashboardCosts }) {
+  const [todos, setTodos] = useState(false);
+  const rows = todos ? c.rows : c.rows.slice(0, CUSTO_LINHAS);
+  return (
+    <div id="custos">
+      <Box title="Custo de IA e voz por cliente" count={c.clients}>
+        <div className="mb-4 space-y-3">
+          {c.totals.map((t) => (
+            <p key={t.currency} className="text-sm text-muted-foreground">
+              <span className="font-semibold text-foreground">{money(t.total, t.currency)}</span> no
+              mês de {formatMonth(c.month)} = IA {money(t.ia, t.currency)} · voz{" "}
+              {money(t.voz, t.currency)}
+              {t.outros > 0 && <> · outros {money(t.outros, t.currency)}</>}
+            </p>
+          ))}
+          {c.by_feature.length > 0 && (
+            <ul className="flex flex-wrap gap-1.5" aria-label="Custo por recurso">
+              {c.by_feature.slice(0, 8).map((f) => (
+                <li
+                  key={`${f.label}-${f.kind}-${f.currency}`}
+                  className="flex items-center gap-1.5 rounded-full border border-border/60 px-2.5 py-0.5 text-xs text-muted-foreground"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="size-2 rounded-full"
+                    style={{ backgroundColor: CUSTO_TIPO[f.kind].color }}
+                  />
+                  {f.label}{" "}
+                  <span className="font-medium tabular-nums text-foreground">
+                    {money(f.value, f.currency)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <Legenda />
+        </div>
+        {c.rows.length ? (
+          <>
+            <Table head={["Empresa", "Total", "IA", "Voz", "Outros", "Áudio", "De onde veio"]}>
+              {rows.map((r) => (
+                <tr key={r.id ?? `sistema-${r.currency}`}>
+                  <td>
+                    {r.id ? (
+                      <Company id={r.id} name={r.name} direct={r.direct} />
+                    ) : (
+                      <span className="font-medium text-foreground">{r.name}</span>
+                    )}{" "}
+                    {r.suspended && (
+                      <Badge tone="danger" dot>
+                        suspensa
+                      </Badge>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      {r.id ? r.partner || "cliente direto" : "agentes do sistema"}
+                    </p>
+                  </td>
+                  <td className="whitespace-nowrap tabular-nums">
+                    <span className="font-semibold text-foreground">
+                      {money(r.total, r.currency)}
+                    </span>
+                    <DivisaoCusto parts={r} total={r.total} />
+                  </td>
+                  <td className="whitespace-nowrap tabular-nums">{money(r.ia, r.currency)}</td>
+                  <td className="whitespace-nowrap tabular-nums">{money(r.voz, r.currency)}</td>
+                  <td className="whitespace-nowrap tabular-nums">{money(r.outros, r.currency)}</td>
+                  <td className="whitespace-nowrap tabular-nums">
+                    {r.audio_minutes ? `${formatInt(r.audio_minutes)} min` : "—"}
+                  </td>
+                  <td className="text-xs text-muted-foreground">
+                    {r.features
+                      .slice(0, 3)
+                      .map((f) => `${f.label} ${money(f.value, r.currency)}`)
+                      .join(" · ")}
+                  </td>
+                </tr>
+              ))}
+            </Table>
+            {c.rows.length > CUSTO_LINHAS && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="mt-3"
+                onClick={() => setTodos((v) => !v)}
+              >
+                {todos ? "Ver só os maiores" : `Ver todos (${c.rows.length})`}
+              </Button>
+            )}
+            <p className="mt-4 border-t border-border/50 pt-3 text-xs text-muted-foreground">
+              Voz = ligações do agente de voz, números de telefone e áudio sintetizado. Outros =
+              prospecção no Google Maps. O resto é IA (atendimento, transcrição, imagens, resumos,
+              base de conhecimento). Conta ao vivo das chamadas registradas; o total do cartão acima
+              vem do retrato diário e pode estar algumas horas atrás.
+            </p>
+          </>
+        ) : (
+          <Muted>Nenhum custo registrado neste mês.</Muted>
+        )}
+      </Box>
+    </div>
+  );
+}
+
 function Body({ d }: { d: StaffDashboard }) {
   return (
     <div className="space-y-10">
@@ -955,13 +1111,19 @@ function Body({ d }: { d: StaffDashboard }) {
         id="visao"
         icon={BarChart3}
         title="Visão geral"
-        hint="Quem usa, quanto trafega e quais canais precisam de atenção."
+        hint="Quem usa, quanto trafega, quais canais precisam de atenção e de qual cliente vem o custo de IA e voz."
       >
         {d.overview.ok ? (
           <Overview o={d.overview.data} />
         ) : (
           <Unavailable what="Visão geral" error={d.overview.error} />
         )}
+        {d.costs &&
+          (d.costs.ok ? (
+            <Custos c={d.costs.data} />
+          ) : (
+            <Unavailable what="Custo por cliente" error={d.costs.error} />
+          ))}
       </Section>
       <Section
         id="parceiros"

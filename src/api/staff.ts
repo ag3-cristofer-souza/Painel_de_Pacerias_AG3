@@ -183,6 +183,35 @@ const marketingSchema = z.object({
   ),
 });
 
+/** IA (atendimento, transcrição, imagens, resumos…), voz (ligações, números, áudio sintetizado) ou outros (prospecção). */
+const costKind = z.enum(["ia", "voz", "outros"]);
+
+/** Custo de IA e voz por cliente no mês (adendo oe do backend), ao vivo de `usage_logs`. `id` nulo = agentes do sistema. */
+const costsSchema = z.object({
+  month: z.string(),
+  clients: num,
+  totals: z.array(z.object({ currency: z.string(), total: num, ia: num, voz: num, outros: num })),
+  by_feature: z.array(
+    z.object({ label: z.string(), kind: costKind, currency: z.string(), value: num })
+  ),
+  rows: z.array(
+    z.object({
+      id: z.string().nullable(),
+      name: z.string(),
+      partner: z.string(),
+      suspended: z.boolean(),
+      currency: z.string(),
+      total: num,
+      ia: num,
+      voz: num,
+      outros: num,
+      audio_minutes: num,
+      features: z.array(z.object({ label: z.string(), kind: costKind, value: num })),
+      direct: z.boolean(),
+    })
+  ),
+});
+
 const dashboardSchema = z.object({
   generated_at: z.string(),
   ms: num,
@@ -192,6 +221,8 @@ const dashboardSchema = z.object({
   onboarding: block(onboardingSchema),
   /** Opcional: backend anterior ao adendo nu não manda. */
   marketing: block(marketingSchema).optional(),
+  /** Opcional: backend anterior ao adendo oe não manda. */
+  costs: block(costsSchema).optional(),
 });
 
 export type StaffDashboard = z.infer<typeof dashboardSchema>;
@@ -200,6 +231,8 @@ export type DashboardOverview = z.infer<typeof overviewSchema>;
 export type DashboardPartners = z.infer<typeof partnersSchema>;
 export type DashboardOnboarding = z.infer<typeof onboardingSchema>;
 export type DashboardMarketing = z.infer<typeof marketingSchema>;
+export type DashboardCosts = z.infer<typeof costsSchema>;
+export type CostKind = z.infer<typeof costKind>;
 
 export const staffApi = {
   /** `refresh`: refaz agora em vez de usar o retrato de até 1 minuto. */
