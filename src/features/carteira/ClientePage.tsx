@@ -166,6 +166,8 @@ function ofLimit(value: number, limit?: number) {
 
 function UsageNow({ company }: { company: CompanyDetail }) {
   const { usage, plan } = company;
+  // custo dos provedores revela a margem da AG3: só quem vê o Financeiro (adendo ok)
+  const costs = usePanel().can_see_costs === true;
   const minutes = Math.round(usage.usage_audio_seconds / 60);
   return (
     <Section id="uso" icon={Wifi} title="Uso deste mês" aside="Calculado agora">
@@ -189,7 +191,9 @@ function UsageNow({ company }: { company: CompanyDetail }) {
           }
         />
         <Stat icon={MessageSquare} label="Conversas novas" value={formatInt(usage.conversations)} />
-        <Stat icon={DollarSign} label="Custo de IA e voz" value={formatCost(usage.usage_cost)} />
+        {costs && (
+          <Stat icon={DollarSign} label="Custo de IA e voz" value={formatCost(usage.usage_cost)} />
+        )}
         <Stat
           icon={Mic}
           label="Minutos de áudio"
@@ -204,6 +208,7 @@ function UsageNow({ company }: { company: CompanyDetail }) {
 }
 
 function MonthlyHistory({ company }: { company: CompanyDetail }) {
+  const costs = usePanel().can_see_costs === true;
   return (
     <Section
       id="historico"
@@ -225,7 +230,7 @@ function MonthlyHistory({ company }: { company: CompanyDetail }) {
                 <th className="px-3 py-2.5 text-right font-medium">Usuários</th>
                 <th className="px-3 py-2.5 text-right font-medium">Canais</th>
                 <th className="px-3 py-2.5 text-right font-medium">Conversas</th>
-                <th className="px-3 py-2.5 text-right font-medium">IA e voz</th>
+                {costs && <th className="px-3 py-2.5 text-right font-medium">IA e voz</th>}
                 <th className="px-5 py-2.5 text-right font-medium">Áudio</th>
               </tr>
             </thead>
@@ -243,7 +248,11 @@ function MonthlyHistory({ company }: { company: CompanyDetail }) {
                   <td className="px-3 py-3 text-right tabular-nums">
                     {formatInt(m.conversations)}
                   </td>
-                  <td className="px-3 py-3 text-right tabular-nums">{formatCost(m.usage_cost)}</td>
+                  {costs && (
+                    <td className="px-3 py-3 text-right tabular-nums">
+                      {formatCost(m.usage_cost)}
+                    </td>
+                  )}
                   <td className="px-5 py-3 text-right tabular-nums">
                     {formatMinutes(m.usage_audio_seconds)}
                   </td>

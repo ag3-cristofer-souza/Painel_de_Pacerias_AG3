@@ -159,6 +159,8 @@ function PortfolioSkeleton() {
 /** Computador: tabela. Celular: um cartão por cliente. Os dois levam à tela do cliente. */
 function CompanyList({ companies }: { companies: PortfolioCompany[] }) {
   const navigate = useNavigate();
+  // custo dos provedores revela a margem da AG3: só quem vê o Financeiro (adendo ok)
+  const costs = usePanel().can_see_costs === true;
 
   const openRow = (e: MouseEvent<HTMLTableRowElement>, id: string) => {
     if ((e.target as HTMLElement).closest("a,button")) return;
@@ -178,7 +180,7 @@ function CompanyList({ companies }: { companies: PortfolioCompany[] }) {
               <th className="px-4 py-3 text-right font-medium">Usuários</th>
               <th className="px-4 py-3 text-right font-medium">Canais</th>
               <th className="px-4 py-3 text-right font-medium">Conversas no mês</th>
-              <th className="px-4 py-3 text-right font-medium">IA e voz no mês</th>
+              {costs && <th className="px-4 py-3 text-right font-medium">IA e voz no mês</th>}
               <th className="w-8 px-2 py-3" aria-label="Abrir" />
             </tr>
           </thead>
@@ -235,9 +237,11 @@ function CompanyList({ companies }: { companies: PortfolioCompany[] }) {
                   <td className="px-4 py-3 text-right font-medium tabular-nums">
                     {formatInt(c.usage.conversations)}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums">
-                    {formatCost(c.usage.usage_cost)}
-                  </td>
+                  {costs && (
+                    <td className="px-4 py-3 text-right tabular-nums">
+                      {formatCost(c.usage.usage_cost)}
+                    </td>
+                  )}
                   <td className="px-2 py-3 text-right">
                     <ChevronRight
                       className="inline-block size-4 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
@@ -314,10 +318,12 @@ function CompanyList({ companies }: { companies: PortfolioCompany[] }) {
                       {formatInt(c.usage.conversations)}
                     </dd>
                   </div>
-                  <div className="col-span-2 flex items-center justify-between rounded-xl bg-muted/50 px-3 py-2">
-                    <dt className="text-muted-foreground">IA e voz no mês</dt>
-                    <dd className="font-medium tabular-nums">{formatCost(c.usage.usage_cost)}</dd>
-                  </div>
+                  {costs && (
+                    <div className="col-span-2 flex items-center justify-between rounded-xl bg-muted/50 px-3 py-2">
+                      <dt className="text-muted-foreground">IA e voz no mês</dt>
+                      <dd className="font-medium tabular-nums">{formatCost(c.usage.usage_cost)}</dd>
+                    </div>
+                  )}
                 </dl>
               </Link>
             </li>

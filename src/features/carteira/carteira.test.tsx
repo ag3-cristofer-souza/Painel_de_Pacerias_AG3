@@ -133,6 +133,21 @@ describe("carteira", () => {
     expect(await screen.findByText("1 cliente")).toBeInTheDocument();
   });
 
+  it("custo de IA e voz só para quem vê o Financeiro (adendo ok)", async () => {
+    renderApp("/");
+    const row = within(await screen.findByRole("table")).getByRole("row", { name: /Loja Azul/ });
+    expect(row).not.toHaveTextContent("US$");
+    expect(screen.queryByText("IA e voz no mês")).not.toBeInTheDocument();
+  });
+
+  it("admin global e financeiro veem o custo de IA e voz na carteira", async () => {
+    vi.mocked(partnersApi.me).mockResolvedValue(staffPanel({ can_see_costs: true }));
+    renderApp("/");
+    const row = within(await screen.findByRole("table")).getByRole("row", { name: /Loja Azul/ });
+    expect(row).toHaveTextContent(/US\$\s*12,50/);
+    expect(screen.getAllByText("IA e voz no mês").length).toBeGreaterThan(0);
+  });
+
   it("botão de limpar busca limpa o filtro e refaz a consulta", async () => {
     renderApp("/");
     const user = userEvent.setup();
@@ -169,6 +184,20 @@ describe("cliente", () => {
     expect(screen.getByText("Ana Admin")).toBeInTheDocument();
     expect(screen.getByText("Inativo")).toBeInTheDocument();
     expect(screen.getByLabelText("Papel de Beto")).toHaveValue("operator"); // dono do parceiro: papel editável
+  });
+
+  it("cliente: custo de IA e voz e a coluna do histórico só com can_see_costs (adendo ok)", async () => {
+    renderApp("/clientes/c1");
+    expect(await screen.findByText("out/2026")).toBeInTheDocument();
+    expect(screen.queryByText("Custo de IA e voz")).not.toBeInTheDocument();
+    expect(screen.queryByText("IA e voz")).not.toBeInTheDocument();
+  });
+
+  it("cliente: quem vê o Financeiro vê o custo do mês e do histórico", async () => {
+    vi.mocked(partnersApi.me).mockResolvedValue(staffPanel({ can_see_costs: true }));
+    renderApp("/clientes/c1");
+    expect(await screen.findByText("Custo de IA e voz")).toBeInTheDocument();
+    expect(screen.getByText("IA e voz")).toBeInTheDocument();
   });
 
   it("dono suspende com motivo e a tela passa a mostrar o cliente suspenso", async () => {
