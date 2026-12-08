@@ -8,6 +8,8 @@ import { PageHeader } from "@/ui/page";
 import { useSearchParams } from "react-router-dom";
 import { Alertas } from "./Alertas";
 import { Detalhes } from "./Detalhes";
+import { Faturas } from "./Faturas";
+import { Fechamento } from "./Fechamento";
 import { Historico } from "./Historico";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./kit";
 import { Margem } from "./Margem";
@@ -196,7 +198,16 @@ function Resumo() {
   );
 }
 
-const ABAS = ["resumo", "margem", "historico", "alertas", "clientes", "detalhes"];
+const ABAS = [
+  "resumo",
+  "margem",
+  "historico",
+  "alertas",
+  "faturas",
+  "fechamento",
+  "clientes",
+  "detalhes",
+];
 
 export function CustosPage() {
   const [params] = useSearchParams();
@@ -206,8 +217,9 @@ export function CustosPage() {
       <PageHeader title="Financeiro">
         O que a AG3 gasta com os provedores (IA, voz, WhatsApp e dados), por cliente — diretos e dos
         parceiros —, a margem sobre o que foi cobrado no Asaas, o histórico mês a mês, os alertas de
-        consumo, o demonstrativo de cada cliente e a conferência com a fatura da OpenAI. Só o admin
-        global e o financeiro da AG3.
+        consumo, as faturas dos provedores, o fechamento do mês com as cobranças do Asaas, o
+        demonstrativo de cada cliente e a conferência com a fatura da OpenAI. Só o admin global e o
+        financeiro da AG3.
       </PageHeader>
       <Tabs defaultValue={ABAS.includes(aba) ? aba : "resumo"}>
         <TabsList>
@@ -215,6 +227,8 @@ export function CustosPage() {
           <TabsTrigger value="margem">Margem</TabsTrigger>
           <TabsTrigger value="historico">Histórico</TabsTrigger>
           <TabsTrigger value="alertas">Alertas</TabsTrigger>
+          <TabsTrigger value="faturas">Faturas</TabsTrigger>
+          <TabsTrigger value="fechamento">Fechamento</TabsTrigger>
           <TabsTrigger value="clientes">Por cliente e provedor</TabsTrigger>
           <TabsTrigger value="detalhes">Fatura OpenAI e registros</TabsTrigger>
         </TabsList>
@@ -229,6 +243,12 @@ export function CustosPage() {
         </TabsContent>
         <TabsContent value="alertas">
           <Alertas />
+        </TabsContent>
+        <TabsContent value="faturas">
+          <Faturas />
+        </TabsContent>
+        <TabsContent value="fechamento">
+          <Fechamento />
         </TabsContent>
         <TabsContent value="clientes">
           <PorCliente />

@@ -3,13 +3,13 @@ import { AlertTriangle, BellRing, Check, Loader2, Mail, Trash2 } from "lucide-re
 import { useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { costsApi, type CostLimits, type FinanceAlert } from "@/api/costs";
-import { formatDateTime, formatMonth, parseMoneyCents } from "@/lib/format";
+import { formatDateTime, formatMonth } from "@/lib/format";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { EmptyState, ErrorText } from "@/ui/feedback";
 import { Field } from "@/ui/field";
 import { useCostsCompanies } from "./fetch";
-import { brl, lastMonths } from "./finance";
+import { brl, lastMonths, reais } from "./finance";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./kit";
 
 /**
@@ -19,12 +19,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
  */
 
 const select = "min-h-9 rounded-lg border border-input bg-background px-2 text-sm";
-
-/** Texto de reais (`"1.500,00"`) → número; vazio → `null`; inválido → `undefined`. */
-function reais(text: string): number | null | undefined {
-  const cents = parseMoneyCents(text);
-  return cents == null ? cents : cents / 100;
-}
 
 /** Texto de porcentagem inteira → número; vazio → `null`; fora de 1–1000 → `undefined`. */
 function pct(text: string): number | null | undefined {

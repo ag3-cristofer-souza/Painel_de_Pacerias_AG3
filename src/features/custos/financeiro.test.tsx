@@ -6,12 +6,14 @@ import {
   type FinanceAlert,
   type Margin,
   type MarginRow,
+  type ProviderInvoices,
 } from "@/api/costs";
 import { partnersApi } from "@/api/partners";
 import { setToken } from "@/lib/session";
 import { renderApp, staffPanel } from "@/test/render";
 import { costsCsv } from "./costsCsv";
 import { costsParams } from "./fetch";
+import { demonstrativoHtml, gerencialCsv } from "./gerencial";
 
 /**
  * Financeiro (adendo of): as abas que vieram da tela "Custos e consumo" do app do cliente. Os casos são os do
@@ -41,6 +43,10 @@ vi.mock("@/api/costs", async (orig) => ({
     setDefaultLimit: vi.fn(),
     setCompanyLimit: vi.fn(),
     clearCompanyLimit: vi.fn(),
+    invoices: vi.fn(),
+    createInvoice: vi.fn(),
+    deleteInvoice: vi.fn(),
+    charges: vi.fn(),
   },
 }));
 
@@ -107,7 +113,14 @@ beforeEach(() => {
 });
 
 async function abrir(
-  aba: "Por cliente e provedor" | "Fatura OpenAI e registros" | "Margem" | "Histórico" | "Alertas"
+  aba:
+    | "Por cliente e provedor"
+    | "Fatura OpenAI e registros"
+    | "Margem"
+    | "Histórico"
+    | "Alertas"
+    | "Faturas"
+    | "Fechamento"
 ) {
   renderApp("/custos");
   fireEvent.click(await screen.findByRole("tab", { name: aba }));
@@ -538,5 +551,210 @@ describe("Financeiro — alertas de consumo e tetos (adendo oi)", () => {
   it("aba pelo endereço: /custos?aba=alertas abre os alertas", async () => {
     renderApp("/custos?aba=alertas");
     expect(await screen.findByRole("region", { name: "Alertas de consumo" })).toBeInTheDocument();
+  });
+});
+
+const faturas: ProviderInvoices = {
+  month: "2026-11-01",
+  rows: [
+    {
+      id: "f1",
+      provider: "openai",
+      month: "2026-11-01",
+      amount: 17.25,
+      currency: "USD",
+      notes: "fatura de novembro",
+      file_name: "openai.pdf",
+      file_url: "https://assinada/openai.pdf",
+      created_at: "2026-12-05T10:00:00Z",
+    },
+  ],
+  comparison: [
+    {
+      provider: "openai",
+      currency: "USD",
+      estimated: 15.5,
+      invoiced: 17.25,
+      difference: 1.75,
+      difference_pct: 11.3,
+      invoices: 1,
+    },
+    {
+      provider: "vapi",
+      currency: "USD",
+      estimated: 2,
+      invoiced: null,
+      difference: null,
+      difference_pct: null,
+      invoices: 0,
+    },
+  ],
+  providers: [
+    { key: "openai", estimated: true },
+    { key: "hostinger", estimated: false },
+  ],
+};
+const cobrancas = {
+  month: "2026-11-01",
+  rows: [
+    {
+      id: "c1",
+      company_id: "a",
+      name: "Cliente A",
+      partner: "",
+      direct: true,
+      description: "Plano Pro",
+      amount: 300,
+      status: "paid" as const,
+      method: "PIX",
+      due_date: "2026-11-05",
+      invoice_url: "https://asaas/i/1",
+    },
+    {
+      id: "c2",
+      company_id: "b",
+      name: "Cliente B",
+      partner: "Parceiro Alfa",
+      direct: false,
+      description: "Plano Start",
+      amount: 100,
+      status: "overdue" as const,
+      method: "BOLETO",
+      due_date: "2026-11-20",
+      invoice_url: null,
+    },
+  ],
+  totals: [
+    { status: "paid" as const, count: 1, amount: 300 },
+    { status: "pending" as const, count: 0, amount: 0 },
+    { status: "overdue" as const, count: 1, amount: 100 },
+    { status: "refunded" as const, count: 0, amount: 0 },
+    { status: "chargeback" as const, count: 0, amount: 0 },
+  ],
+  cost: 629.9,
+  cost_incomplete: false,
+};
+
+describe("Financeiro — faturas e fechamento (adendo oj)", () => {
+  beforeEach(() => {
+    vi.mocked(costsApi.invoices).mockReset().mockResolvedValue(faturas);
+    vi.mocked(costsApi.createInvoice).mockReset().mockResolvedValue(faturas.rows[0]!);
+    vi.mocked(costsApi.deleteInvoice)
+      .mockReset()
+      .mockResolvedValue({ ...faturas, rows: [] });
+    vi.mocked(costsApi.charges).mockReset().mockResolvedValue(cobrancas);
+    vi.mocked(costsApi.margin)
+      .mockReset()
+      .mockResolvedValue(
+        margem([linha({ name: "=Cliente A", by_provider: [{ provider: "openai", value: 80 }] })])
+      );
+  });
+
+  it("faturas: estimado × faturado com a diferença e o que falta; lança e apaga", async () => {
+    await abrir("Faturas");
+    const comp = await screen.findByRole("region", { name: "Estimado × faturado" });
+    const linhas = within(comp).getAllByRole("row");
+    expect(linhas[1]).toHaveTextContent("OpenAI");
+    expect(linhas[1]).toHaveTextContent(/▲ \+US\$\s*1,75 \(\+11,3%\)/);
+    expect(linhas[2]).toHaveTextContent("falta a fatura");
+    expect(costsApi.invoices).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}-01$/));
+
+    const form = screen.getByRole("form", { name: /Lançar fatura/ });
+    fireEvent.click(within(form).getByRole("button", { name: "Lançar" }));
+    expect(await within(form).findByText("Escolha o provedor.")).toBeInTheDocument();
+    fireEvent.change(within(form).getByLabelText("Provedor"), { target: { value: "hostinger" } });
+    fireEvent.change(within(form).getByLabelText("Valor total"), { target: { value: "1.234,5" } });
+    const pdf = new File(["%PDF-1.4"], "hostinger.pdf", { type: "application/pdf" });
+    fireEvent.change(within(form).getByLabelText("Arquivo da fatura"), {
+      target: { files: [pdf] },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Lançar" }));
+    await waitFor(() => expect(costsApi.createInvoice).toHaveBeenCalled());
+    const sent = vi.mocked(costsApi.createInvoice).mock.calls[0]![0];
+    expect(sent.get("provider")).toBe("hostinger");
+    expect(sent.get("amount")).toBe("1234.50");
+    expect(sent.get("currency")).toBe("BRL");
+    expect(sent.get("month")).toMatch(/^\d{4}-\d{2}-01$/);
+    expect((sent.get("file") as File).name).toBe("hostinger.pdf");
+
+    const lista = screen.getByRole("region", { name: "Faturas lançadas" });
+    expect(within(lista).getByRole("link", { name: /openai\.pdf/ })).toHaveAttribute(
+      "href",
+      "https://assinada/openai.pdf"
+    );
+    fireEvent.click(within(lista).getByRole("button", { name: /Apagar a fatura de OpenAI/ }));
+    fireEvent.click(within(lista).getByRole("button", { name: "Apagar" }));
+    await waitFor(() => expect(vi.mocked(costsApi.deleteInvoice).mock.calls[0]![0]).toBe("f1"));
+    expect(await within(lista).findByText("Nenhuma fatura neste mês")).toBeInTheDocument();
+  });
+
+  it("fechamento: cobranças do Asaas ao lado do custo, CSV e PDF do mês", async () => {
+    const popup = {
+      opener: {},
+      document: { open: vi.fn(), write: vi.fn(), close: vi.fn() },
+      focus: vi.fn(),
+      print: vi.fn(),
+    };
+    const open = vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+    await abrir("Fechamento");
+    const asaas = await screen.findByRole("region", { name: "Cobranças do Asaas" });
+    expect(within(asaas).getByText("Custo do mês").parentElement).toHaveTextContent("R$ 629,90");
+    expect(within(asaas).getByText("Vencido", { selector: "span" })).toBeInTheDocument();
+    expect(
+      within(asaas).getByRole("link", { name: "Abrir a cobrança de Cliente A no Asaas" })
+    ).toHaveAttribute("href", "https://asaas/i/1");
+
+    const gerencial = await screen.findByRole("region", { name: "Fechamento gerencial" });
+    const csv = await within(gerencial).findByRole("link", { name: "Baixar CSV" });
+    expect(csv.getAttribute("download")).toMatch(/^fechamento-\d{4}-\d{2}\.csv$/);
+    expect(within(gerencial).getByText("US$ 17,25")).toBeInTheDocument();
+    fireEvent.click(within(gerencial).getByRole("button", { name: "Gerar PDF" }));
+    expect(open).toHaveBeenCalled();
+    expect(popup.print).toHaveBeenCalled();
+    expect(String(popup.document.write.mock.calls[0]![0])).toContain("Fechamento gerencial");
+    open.mockRestore();
+  });
+
+  it("demonstrativo: exige o cliente e imprime o histórico dele", async () => {
+    const popup = {
+      opener: {},
+      document: { open: vi.fn(), write: vi.fn(), close: vi.fn() },
+      focus: vi.fn(),
+      print: vi.fn(),
+    };
+    const open = vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
+    vi.mocked(costsApi.history).mockResolvedValue({
+      months: [mes("2026-11-01", 1000, 300), mes("2026-12-01", 400, 629.9)],
+      company_id: "a",
+      company_name: "Cliente A",
+    });
+    await abrir("Fechamento");
+    const sec = await screen.findByRole("region", { name: "Demonstrativo por cliente" });
+    fireEvent.click(within(sec).getByRole("button", { name: "Gerar demonstrativo (PDF)" }));
+    expect(await within(sec).findByText("Escolha o cliente.")).toBeInTheDocument();
+    await within(sec).findByRole("option", { name: "Cliente A" });
+    fireEvent.change(within(sec).getByLabelText("Cliente do demonstrativo"), {
+      target: { value: "a" },
+    });
+    fireEvent.click(within(sec).getByRole("button", { name: "Gerar demonstrativo (PDF)" }));
+    await waitFor(() => expect(popup.print).toHaveBeenCalled());
+    expect(costsApi.history).toHaveBeenLastCalledWith(12, "a");
+    expect(String(popup.document.write.mock.calls[0]![0])).toContain("Demonstrativo — Cliente A");
+    open.mockRestore();
+  });
+
+  it("CSV gerencial neutraliza fórmula no nome; demonstrativo escapa HTML", () => {
+    const csv = gerencialCsv(margem([linha({ name: "=HYPERLINK()" })]), faturas, cobrancas);
+    expect(csv).toContain(`"'=HYPERLINK()"`);
+    expect(csv).toContain(`"Pago";"1";"300,00"`);
+    expect(csv).toContain(`"OpenAI";"50,00";"";"17,25"`);
+    const html = demonstrativoHtml({
+      months: [mes("2026-11-01", 1000, 300)],
+      company_id: "x",
+      company_name: "<b>Loja</b>",
+    });
+    expect(html).toContain("&lt;b&gt;Loja&lt;/b&gt;");
+    expect(html).not.toContain("<b>Loja</b>");
+    expect(() => demonstrativoHtml({ months: [], company_id: "x", company_name: "X" })).toThrow();
   });
 });

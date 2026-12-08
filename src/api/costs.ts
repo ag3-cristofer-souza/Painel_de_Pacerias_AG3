@@ -329,6 +329,68 @@ const limitsSchema = z.object({
 });
 export type CostLimits = z.infer<typeof limitsSchema>;
 
+// ── Financeiro: faturas dos provedores e cobranças do Asaas (adendo oj) ──
+const invoiceSchema = z.object({
+  id: z.string(),
+  provider: z.string(),
+  month: z.string(),
+  amount: z.number(),
+  currency: z.string(),
+  notes: z.string(),
+  file_name: z.string(),
+  /** Link assinado de poucos minutos (bucket privado): nunca guardar. */
+  file_url: z.string().nullable(),
+  created_at: z.string(),
+});
+export type ProviderInvoice = z.infer<typeof invoiceSchema>;
+
+const invoiceComparisonSchema = z.object({
+  provider: z.string(),
+  currency: z.string(),
+  /** `null`: provedor de infraestrutura (só tem a fatura) ou sem uso no fechamento. */
+  estimated: z.number().nullable(),
+  invoiced: z.number().nullable(),
+  difference: z.number().nullable(),
+  difference_pct: z.number().nullable(),
+  invoices: z.number(),
+});
+export type InvoiceComparison = z.infer<typeof invoiceComparisonSchema>;
+
+const invoicesSchema = z.object({
+  month: z.string(),
+  rows: z.array(invoiceSchema),
+  comparison: z.array(invoiceComparisonSchema),
+  providers: z.array(z.object({ key: z.string(), estimated: z.boolean() })),
+});
+export type ProviderInvoices = z.infer<typeof invoicesSchema>;
+
+export const CHARGE_STATUSES = ["paid", "pending", "overdue", "refunded", "chargeback"] as const;
+const chargeSchema = z.object({
+  id: z.string(),
+  company_id: z.string(),
+  name: z.string(),
+  partner: z.string(),
+  direct: z.boolean(),
+  description: z.string(),
+  amount: z.number(),
+  status: z.enum(CHARGE_STATUSES),
+  method: z.string(),
+  due_date: z.string().nullable(),
+  invoice_url: z.string().nullable(),
+});
+export type AsaasCharge = z.infer<typeof chargeSchema>;
+
+const chargesSchema = z.object({
+  month: z.string(),
+  rows: z.array(chargeSchema),
+  totals: z.array(
+    z.object({ status: z.enum(CHARGE_STATUSES), count: z.number(), amount: z.number() })
+  ),
+  cost: z.number().nullable(),
+  cost_incomplete: z.boolean(),
+});
+export type AsaasCharges = z.infer<typeof chargesSchema>;
+
 export const costsApi = {
   summary: async (period: CostPeriod) =>
     (await api.get("/admin/costs/summary", z.object({ data: summarySchema }), { period })).data,
@@ -408,4 +470,22 @@ export const costsApi = {
         z.object({ data: limitsSchema })
       )
     ).data,
+
+  /** Faturas dos provedores no mês e a comparação estimado × faturado. `month` = AAAA-MM-01. */
+  invoices: async (month?: string) =>
+    (await api.get("/admin/costs/invoices", z.object({ data: invoicesSchema }), { month })).data,
+  /** Multipart: `provider`, `month`, `amount`, `currency`, `notes` e `file` (opcional). */
+  createInvoice: async (form: FormData) =>
+    (await api.upload("/admin/costs/invoices", z.object({ data: invoiceSchema }), form)).data,
+  /** Apaga a fatura e o arquivo; devolve o mês dela atualizado. */
+  deleteInvoice: async (id: string) =>
+    (
+      await api.delete(
+        `/admin/costs/invoices/${encodeURIComponent(id)}`,
+        z.object({ data: invoicesSchema })
+      )
+    ).data,
+  /** Cobranças do Asaas com vencimento no mês (todas as situações) e o custo do mês. */
+  charges: async (month?: string) =>
+    (await api.get("/admin/costs/charges", z.object({ data: chargesSchema }), { month })).data,
 };
