@@ -15,12 +15,15 @@ const articleSchema = z.object({
   updated_at: z.string(),
   body: z.string().optional(),
   editable: z.boolean().optional(),
+  /** Passo inicial que o artigo explica (adendo ol): o card do passo no app ganha "Ver artigo de ajuda". */
+  onboarding_step: z.string().optional(),
 });
 
 const listSchema = z.object({
   data: z.array(articleSchema),
   categories: z.array(z.object({ key: z.string(), label: z.string() })),
   can_write: z.boolean().optional(),
+  onboarding_steps: z.array(z.object({ key: z.string(), label: z.string() })).optional(),
 });
 
 const one = z.object({ data: articleSchema });
@@ -35,6 +38,8 @@ export interface ArticleInput {
   category: string;
   status: "draft" | "published";
   position: number;
+  /** "" = nenhum passo. */
+  onboarding_step: string;
 }
 
 export const helpApi = {

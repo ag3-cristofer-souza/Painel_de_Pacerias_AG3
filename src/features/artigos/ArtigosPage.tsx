@@ -17,7 +17,10 @@ const EMPTY: ArticleInput = {
   category: "geral",
   status: "draft",
   position: 0,
+  onboarding_step: "",
 };
+
+type Option = { key: string; label: string };
 
 type Mode = { kind: "list" } | { kind: "new" } | { kind: "edit"; id: string };
 
@@ -33,12 +36,15 @@ export function ArtigosPage() {
       <Editor
         id={mode.kind === "edit" ? mode.id : null}
         categories={list.data?.categories ?? []}
+        steps={list.data?.onboarding_steps ?? []}
         onClose={() => setMode({ kind: "list" })}
       />
     );
   }
 
   const canWrite = list.data?.can_write ?? false;
+  const stepLabel = (key?: string) =>
+    key ? (list.data?.onboarding_steps?.find((s) => s.key === key)?.label ?? key) : null;
   return (
     <>
       <PageHeader title="Artigos de ajuda">
@@ -87,7 +93,10 @@ export function ArtigosPage() {
               >
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium break-words">{a.title}</span>
-                  <span className="block text-xs text-muted-foreground">{a.category_label}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {a.category_label}
+                    {a.onboarding_step ? ` · Passo inicial: ${stepLabel(a.onboarding_step)}` : ""}
+                  </span>
                 </span>
                 {a.source === "general" && panel.kind === "partner" && <Badge>Geral</Badge>}
                 <Badge tone={a.status === "published" ? "success" : "warning"}>
@@ -105,10 +114,12 @@ export function ArtigosPage() {
 function Editor({
   id,
   categories,
+  steps,
   onClose,
 }: {
   id: string | null;
-  categories: { key: string; label: string }[];
+  categories: Option[];
+  steps: Option[];
   onClose: () => void;
 }) {
   const client = useQueryClient();
@@ -127,6 +138,7 @@ function Editor({
       category: article.category,
       status: article.status,
       position: article.position,
+      onboarding_step: article.onboarding_step ?? "",
     });
   }
   const editable = id ? (article?.editable ?? false) : true;
@@ -239,6 +251,32 @@ function Editor({
             Publicado
           </label>
         </div>
+        {steps.length > 0 && (
+          <div className="space-y-1.5">
+            <label htmlFor="artigo-passo" className="block text-sm font-medium">
+              Passo inicial (opcional)
+            </label>
+            <select
+              id="artigo-passo"
+              aria-describedby="artigo-passo-dica"
+              className="min-h-12 w-full rounded-xl border border-input bg-background px-3.5 text-base"
+              disabled={!editable}
+              value={draft.onboarding_step}
+              onChange={(e) => set({ onboarding_step: e.target.value })}
+            >
+              <option value="">Nenhum</option>
+              {steps.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+            <p id="artigo-passo-dica" className="text-xs text-muted-foreground">
+              Publicado, o artigo vira o “Ver artigo de ajuda” do passo em Passos iniciais. Se
+              houver um seu e um geral para o mesmo passo, o cliente vê o seu.
+            </p>
+          </div>
+        )}
         <ArticleTextEditor
           value={draft.body}
           disabled={!editable}

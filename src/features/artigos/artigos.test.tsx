@@ -73,6 +73,7 @@ describe("Artigos de ajuda (onda 9)", () => {
         category: "canais",
         status: "published",
         position: 0,
+        onboarding_step: "",
       })
     );
     expect(await screen.findByText("Conectar o WhatsApp")).toBeInTheDocument(); // voltou à lista
@@ -135,6 +136,43 @@ describe("Artigos de ajuda (onda 9)", () => {
       /ainda não aceita imagens nos artigos/
     );
     expect(texto).toHaveValue("Passo 1"); // nada inserido, nada apagado
+  });
+
+  it("liga o artigo a um passo inicial (adendo ol)", async () => {
+    const STEPS = [
+      { key: "channel", label: "Conectar um canal de mensagem" },
+      { key: "pipeline", label: "Montar o funil de vendas" },
+    ];
+    vi.mocked(helpApi.list).mockResolvedValue({
+      data: [art({ onboarding_step: "channel" })],
+      categories: CATS,
+      can_write: true,
+      onboarding_steps: STEPS,
+    });
+    vi.mocked(helpApi.get).mockResolvedValue(art({ onboarding_step: "channel", body: "Texto" }));
+    vi.mocked(helpApi.update).mockReset().mockResolvedValue(art());
+    renderApp("/artigos");
+    expect(
+      await screen.findByText(/Passo inicial: Conectar um canal de mensagem/)
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByText("Conectar o WhatsApp"));
+    const passo = await screen.findByLabelText("Passo inicial (opcional)");
+    expect(passo).toHaveValue("channel");
+    await userEvent.selectOptions(passo, "pipeline");
+    await userEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() =>
+      expect(helpApi.update).toHaveBeenCalledWith(
+        "a1",
+        expect.objectContaining({ onboarding_step: "pipeline" })
+      )
+    );
+  });
+
+  it("backend sem passos: sem o campo", async () => {
+    renderApp("/artigos");
+    await userEvent.click(await screen.findByRole("button", { name: /Novo artigo/ }));
+    expect(screen.getByLabelText("Título")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Passo inicial (opcional)")).toBeNull();
   });
 
   it("quem só vê indicadores não escreve", async () => {
