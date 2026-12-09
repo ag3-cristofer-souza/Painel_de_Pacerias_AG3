@@ -18,6 +18,18 @@ describe("formatDetail", () => {
     expect(formatDetail("  <!doctype html><p>x</p>", 502)).toBe("Erro 502");
   });
 
+  it("erro de fornecedor: referência e motivo cru juntos (adendo ot)", () => {
+    const body = {
+      detail: "A Outscraper recusou a chave. Confira a chave da Outscraper em Integrações. (ref. 1A2B3C4D)",
+      ref: "1A2B3C4D",
+      support_detail: "outscraper: HTTP 401: Unauthorized",
+    };
+    expect(formatDetail(body, 422)).toBe(
+      "A Outscraper recusou a chave. Confira a chave da Outscraper em Integrações. (ref. 1A2B3C4D) — Suporte: outscraper: HTTP 401: Unauthorized"
+    );
+    expect(formatDetail({ detail: "x (ref. 1A2B3C4D)", support_detail: "  " }, 502)).toBe("x (ref. 1A2B3C4D)");
+  });
+
   it("cai no status quando não há texto", () => {
     expect(formatDetail(null, 500)).toBe("Erro 500");
     expect(formatDetail({ detail: {} }, 503)).toBe("Erro 503");

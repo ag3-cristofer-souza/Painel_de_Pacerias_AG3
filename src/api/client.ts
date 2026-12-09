@@ -19,12 +19,19 @@ export class ApiError extends Error {
   }
 }
 
-/** Texto para o usuário. O backend devolve `detail` como texto, lista ou objeto. */
+/**
+ * Texto para o usuário. O backend devolve `detail` como texto, lista ou objeto. Erro de fornecedor (adendos oo e ot do
+ * backend): `detail` já traz "(ref. XXXXXXXX)" e, para quem entrou pelo Painel, `support_detail` com o motivo cru do
+ * fornecedor — aqui ele vai junto, para a equipe e o parceiro não precisarem pedir o log.
+ */
 export function formatDetail(data: unknown, status: number): string {
   // Página de erro de proxy (nginx, Cloudflare) não é texto para mostrar a ninguém.
   if (typeof data === "string" && data.trim() && !data.trimStart().startsWith("<")) return data;
   const detail = (data as { detail?: unknown } | null | undefined)?.detail;
-  if (typeof detail === "string" && detail.trim()) return detail;
+  const support = (data as { support_detail?: unknown } | null | undefined)?.support_detail;
+  if (typeof detail === "string" && detail.trim()) {
+    return typeof support === "string" && support.trim() ? `${detail} — Suporte: ${support.trim()}` : detail;
+  }
   if (Array.isArray(detail)) {
     const parts = detail
       .map((item) => (typeof item === "string" ? item : (item as { msg?: string } | null)?.msg))
