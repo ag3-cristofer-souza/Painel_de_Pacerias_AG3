@@ -1,7 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Copy, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
-import { workspaceConfigApi, type Channel, type ForcedRemoval } from "@/api/workspaceConfig";
+import {
+  workspaceConfigApi,
+  type Channel,
+  type ForcedRemoval,
+  type ForcedRemovalDone,
+} from "@/api/workspaceConfig";
+import { formatDate, formatMoneyCents } from "@/lib/format";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { ErrorText } from "@/ui/feedback";
@@ -16,6 +22,53 @@ const BLOQUEIO: Record<string, string> = {
 };
 
 const quando = (iso: string) => new Date(iso).toLocaleString("pt-BR");
+
+const reais = (cents: number) => formatMoneyCents(cents);
+
+/** Prévia do acerto da mensalidade (adendo pf): o crédito vira desconto na próxima fatura do plano. */
+function AcertoPrevia({ c }: { c: NonNullable<ForcedRemoval["cobranca"]> }) {
+  return (
+    <section className="space-y-1" aria-label="Mensalidade do canal">
+      <h3 className="font-semibold">Mensalidade do canal</h3>
+      {c.erro ? (
+        <p className="text-muted-foreground">
+          O Asaas não respondeu agora; o financeiro recebe o aviso para conferir à mão.
+        </p>
+      ) : (
+        <>
+          <p>
+            {c.credit_cents
+              ? `Dias pagos e não usados: ${reais(c.credit_cents)} de desconto na próxima fatura do plano.`
+              : "Nenhum dia pago a devolver."}
+          </p>
+          {!!c.charge_cents && (
+            <p className="text-warning">
+              Fatura do canal em aberto: {reais(c.charge_cents)} pelos dias usados, a cobrar à mão
+              pelo financeiro.
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function AcertoFeito({ c }: { c: NonNullable<ForcedRemovalDone["cobranca"]> }) {
+  if (c.erro) return <p>Mensalidade: o financeiro foi avisado para conferir à mão.</p>;
+  const credito = c.credito_cents ?? 0;
+  const descontado = c.descontado_cents ?? 0;
+  return (
+    <p>
+      {credito > 0
+        ? descontado >= credito
+          ? `Desconto de ${reais(descontado)} aplicado na fatura do plano${c.fatura_vencimento ? ` que vence em ${formatDate(c.fatura_vencimento)}` : ""}.`
+          : `Crédito de ${reais(credito)}: ${descontado ? `${reais(descontado)} já descontados; ` : ""}o restante entra na próxima fatura do plano.`
+        : "Nenhum dia pago a devolver."}
+      {c.a_cobrar_cents ? ` ${reais(c.a_cobrar_cents)} a cobrar à mão pelos dias usados.` : ""} O
+      financeiro recebeu a conta por e-mail.
+    </p>
+  );
+}
 
 /** Os identificadores que o financeiro usa para achar a instância no painel do fornecedor. */
 function identificadores(d: ForcedRemoval): [string, string][] {
@@ -123,6 +176,7 @@ export function ForcedRemovalPanel({
           {c.arquivadas ? `${c.arquivadas} arquivada(s). ` : ""}
           Os gestores do cliente foram avisados no sino e a equipe AG3 por e-mail.
         </p>
+        {forcar.data.cobranca?.automatica && <AcertoFeito c={forcar.data.cobranca} />}
         <Button variant="outline" size="sm" onClick={onClose}>
           Fechar
         </Button>
@@ -214,6 +268,8 @@ export function ForcedRemovalPanel({
           ))}
         </ul>
       </section>
+
+      {d.cobranca?.automatica && <AcertoPrevia c={d.cobranca} />}
 
       {bloqueado ? (
         <div

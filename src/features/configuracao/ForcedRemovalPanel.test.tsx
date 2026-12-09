@@ -122,6 +122,40 @@ describe("Excluir canal recusado pelo fornecedor (equipe AG3, adendo pa)", () =>
     expect(await screen.findByText("Canal excluído.")).toBeInTheDocument();
   });
 
+  it("mostra o acerto da mensalidade antes e depois de forçar (adendo pf)", async () => {
+    const user = userEvent.setup();
+    vi.mocked(workspaceConfigApi.channels).mockResolvedValue([canal(true)]);
+    vi.mocked(workspaceConfigApi.forcedRemoval).mockResolvedValue({
+      ...info(),
+      cobranca: { automatica: true, mensalidade_cents: 6990, credit_cents: 4660, charge_cents: 0 },
+    });
+    vi.mocked(workspaceConfigApi.forceRemoval).mockResolvedValue({
+      deleted: true,
+      id: "ch1",
+      conversas: { transferidas: 0, arquivadas: 4, grupos: 0 },
+      avisados: { bell: 1, emails: 3 },
+      cobranca: {
+        automatica: true,
+        credito_cents: 4660,
+        descontado_cents: 4660,
+        fatura_vencimento: "2026-12-15",
+      },
+    });
+    abrir();
+    await user.click(await screen.findByRole("button", { name: "Excluir canal (equipe AG3)" }));
+    const mensalidade = await screen.findByRole("region", { name: "Mensalidade do canal" });
+    expect(mensalidade).toHaveTextContent(/R\$\s46,60 de desconto na próxima fatura do plano/);
+
+    await user.click(screen.getByRole("radio", { name: /Arquivar/ }));
+    await user.type(screen.getByLabelText(/digite o nome do canal/), "Vendas");
+    await user.click(screen.getByRole("button", { name: "Forçar exclusão" }));
+    expect(
+      await screen.findByText(
+        /Desconto de R\$\s46,60 aplicado na fatura do plano que vence em 15\/12\/2026/
+      )
+    ).toBeInTheDocument();
+  });
+
   it("com bloqueio, lista e não deixa forçar", async () => {
     const user = userEvent.setup();
     vi.mocked(workspaceConfigApi.channels).mockResolvedValue([canal(true)]);

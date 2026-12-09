@@ -139,6 +139,15 @@ const channelSchema = z.object({
     .optional(),
 });
 
+/** Prévia do acerto da mensalidade do canal: crédito dos dias pagos e não usados e o que cobrar à mão. */
+const settlementPreviewSchema = z.object({
+  automatica: z.boolean(),
+  mensalidade_cents: z.number().optional(),
+  credit_cents: z.number().optional(),
+  charge_cents: z.number().optional(),
+  erro: z.string().optional(),
+});
+
 /** Exclusão forçada pela equipe AG3: o que a janela mostra (adendo pa do backend). */
 const forcedRemovalSchema = z.object({
   canal: z.object({
@@ -184,6 +193,8 @@ const forcedRemovalSchema = z.object({
       z.object({ id: z.string(), nome: z.string(), provider: z.string(), oficial: z.boolean() })
     ),
   }),
+  /** Acerto da mensalidade do canal se forçar agora (adendo pf do backend). */
+  cobranca: settlementPreviewSchema.optional(),
 });
 
 const forcedDoneSchema = z.object({
@@ -193,6 +204,17 @@ const forcedDoneSchema = z.object({
     .object({ transferidas: z.number(), arquivadas: z.number(), grupos: z.number() })
     .passthrough(),
   avisados: z.object({ bell: z.number(), emails: z.number() }),
+  /** O que aconteceu com a mensalidade do canal (adendo pf do backend). */
+  cobranca: z
+    .object({
+      automatica: z.boolean(),
+      credito_cents: z.number().optional(),
+      a_cobrar_cents: z.number().optional(),
+      descontado_cents: z.number().optional(),
+      fatura_vencimento: z.string().optional(),
+      erro: z.string().optional(),
+    })
+    .optional(),
 });
 
 /** Para onde cada webhook aponta hoje no provedor (sem o segredo da ingestão). */
