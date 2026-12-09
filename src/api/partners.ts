@@ -45,6 +45,8 @@ const panelSchema = z.object({
   can_order_numbers: z.boolean().optional(),
   /** Tela "Equipe AG3": só o admin global da AG3 (adendo nj). Ausente em servidor antigo. */
   can_manage_staff: z.boolean().optional(),
+  /** "Exclusões recusadas": N2 em diante e o admin global da AG3 (adendo pd). Ausente em servidor antigo. */
+  can_force_channel_removal: z.boolean().optional(),
   /** Planos que se pode dar ao cliente novo: os do contrato (parceiro) ou o catálogo (admin global da AG3). */
   allowed_plans: z
     .array(

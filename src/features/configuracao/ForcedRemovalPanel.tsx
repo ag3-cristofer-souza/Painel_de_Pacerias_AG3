@@ -94,7 +94,10 @@ export function ForcedRemovalPanel({
         destino_id: conversas === "transferir" ? destinoId : null,
         confirmacao,
       }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: ["channels", companyId] }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["channels", companyId] });
+      void client.invalidateQueries({ queryKey: ["channel-refusals"] });
+    },
   });
 
   // pedido do Daniel: não perder os dados antes de copiar — o navegador pergunta antes de fechar ou recarregar

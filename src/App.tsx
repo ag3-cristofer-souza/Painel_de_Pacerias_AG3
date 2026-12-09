@@ -24,6 +24,7 @@ import { EquipePage } from "@/features/equipe/EquipePage";
 import { EquipeAG3Page } from "@/features/equipe-ag3/EquipeAG3Page";
 import { MensalidadePage } from "@/features/mensalidade/MensalidadePage";
 import { AppShell, RequireNav } from "@/features/shell/AppShell";
+import { ExclusoesRecusadasPage } from "@/features/exclusoes/ExclusoesRecusadasPage";
 import { VisaoAG3Page } from "@/features/visao/VisaoAG3Page";
 import { NovoWorkspacePage } from "@/features/workspace/NovoWorkspacePage";
 
@@ -50,6 +51,7 @@ export function AppRoutes() {
             <Route path="/clientes/:id" element={<ClientePage />} />
             <Route path="/clientes/:id/configuracao" element={<ConfiguracaoPage />} />
             <Route path="/visao-ag3" element={<VisaoAG3Page />} />
+            <Route path="/exclusoes-recusadas" element={<ExclusoesRecusadasPage />} />
             <Route path="/chamados" element={<ChamadosPage />} />
             <Route path="/chamados/:id" element={<ChamadoPage />} />
             <Route path="/relatorios-sla" element={<RelatoriosPage />} />

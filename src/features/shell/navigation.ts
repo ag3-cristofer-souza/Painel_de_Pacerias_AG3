@@ -5,6 +5,7 @@ import {
   BookOpen,
   Building2,
   CirclePlus,
+  CircleSlash,
   DollarSign,
   Gauge,
   ScrollText,
@@ -38,6 +39,13 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/", label: "Carteira", icon: Building2, visible: always },
   // o dashboard do Django Admin, só para a equipe AG3 (adendo lz)
   { to: "/visao-ag3", label: "Visão AG3", icon: Gauge, visible: (p) => p.kind === "ag3" },
+  // canais que o fornecedor recusou excluir, de todos os clientes: N2 em diante e o admin global (adendo pd)
+  {
+    to: "/exclusoes-recusadas",
+    label: "Exclusões recusadas",
+    icon: CircleSlash,
+    visible: (p) => p.can_force_channel_removal === true,
+  },
   {
     to: "/chamados",
     label: "Chamados",

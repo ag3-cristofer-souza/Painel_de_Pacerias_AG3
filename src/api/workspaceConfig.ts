@@ -207,7 +207,26 @@ const webhooksSchema = z.object({
   aplicado_em: z.string().nullable().optional(),
 });
 
+/** Canal com exclusão recusada pelo fornecedor, de qualquer cliente (fila da equipe AG3, adendo pd). */
+const channelRefusalSchema = z.object({
+  empresa: z.object({ id: z.string(), nome: z.string(), parceiro: z.string().nullable() }),
+  canal: z.object({
+    id: z.string(),
+    nome: z.string(),
+    display_name: z.string().nullable(),
+    numero: z.string().nullable(),
+    provider: z.string(),
+    status: z.string().nullable(),
+  }),
+  recusas: z.number(),
+  ultima_em: z.string(),
+  /** O cliente chegou às 3 tentativas e foi mandado ao suporte. */
+  suporte: z.boolean(),
+  ref: z.string().nullable().optional(),
+});
+
 export type Channel = z.infer<typeof channelSchema>;
+export type ChannelRefusal = z.infer<typeof channelRefusalSchema>;
 export type ChannelWebhooks = z.infer<typeof webhooksSchema>;
 export type ForcedRemoval = z.infer<typeof forcedRemovalSchema>;
 export type ForcedRemovalDone = z.infer<typeof forcedDoneSchema>;
@@ -275,6 +294,15 @@ export const workspaceConfigApi = {
       await api.get(
         `${base(companyId)}/channels/${encodeURIComponent(channelId)}/webhooks`,
         z.object({ data: webhooksSchema })
+      )
+    ).data,
+
+  /** Fila da equipe AG3: canais recusados de todos os clientes, diretos e de parceiro (adendo pd). */
+  channelRefusals: async (): Promise<ChannelRefusal[]> =>
+    (
+      await api.get(
+        "/partners/staff/channel-refusals",
+        z.object({ data: z.array(channelRefusalSchema) })
       )
     ).data,
 
