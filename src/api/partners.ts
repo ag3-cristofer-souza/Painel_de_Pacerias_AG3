@@ -169,6 +169,10 @@ const portfolioCompanySchema = z.object({
   onboarding: z.object({ done: z.number(), total: z.number() }).optional(),
   health: healthSchema.optional(),
   first_invoice: firstInvoiceSchema.optional(),
+  /** Última modificação no workspace (auditoria): quando, quem e de onde. Ausente sem nenhum evento. */
+  last_change: z
+    .object({ at: z.string(), by: z.string().optional(), origin: z.string().optional() })
+    .optional(),
 });
 
 const companyUserSchema = z.object({

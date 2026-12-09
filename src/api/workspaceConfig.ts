@@ -50,6 +50,48 @@ const pagesSchema = z.object({
 });
 
 /** Canais do cliente (onda 3b, D12). O token nunca vem: só "••••1234" (ou "não usa"). */
+const metaHealthSchema = z.object({
+  /** disponivel | limitada | bloqueada | desconhecida */
+  situacao: z.string().nullable(),
+  rotulo: z.string().nullable(),
+  problemas: z.array(
+    z.object({
+      codigo: z.number().nullable(),
+      titulo: z.string().nullable(),
+      acao: z.string().nullable(),
+      gravidade: z.string().nullable(),
+    })
+  ),
+  verificacao_negocio: z.string().nullable().optional(),
+  revisao_conta: z.string().nullable().optional(),
+  status_numero: z.string().nullable().optional(),
+});
+
+const channelDetailsSchema = z.object({
+  criado_em: z.string().nullable(),
+  perfil: z.string().nullable(),
+  telefone_conectado: z.string().nullable(),
+  assistente: z.object({ id: z.string(), nome: z.string() }).nullable(),
+  ia_em_novas_conversas: z.boolean(),
+  operadores: z.array(z.string()),
+  equipe: z.string().nullable(),
+  compartilhado: z.boolean(),
+  travado_cobranca_em: z.string().nullable(),
+  sincronizado_em: z.string().nullable(),
+  erro_sincronizacao: z.string().nullable(),
+  /** Avisos de conta abertos do canal; `support_detail` (motivo cru) só para a equipe AG3. */
+  avisos: z.array(
+    z.object({
+      title: z.string(),
+      action: z.string().optional(),
+      ref: z.string().optional(),
+      occurrences: z.number().optional(),
+      opened_at: z.string().nullable().optional(),
+      support_detail: z.string().optional(),
+    })
+  ),
+});
+
 const channelSchema = z.object({
   id: z.string(),
   display_name: z.string().nullable(),
@@ -70,7 +112,26 @@ const channelSchema = z.object({
       webhook_url: z.string(),
       webhook_subscribed: z.boolean(),
       webhook_subscribed_at: z.string().nullable(),
+      business_portfolio_id: z.string().nullable().optional(),
+      /** GREEN | YELLOW | RED */
+      quality_rating: z.string().nullable().optional(),
+      messaging_limit: z.string().nullable().optional(),
+      /** api_only | coexistence */
+      mode: z.string().nullable().optional(),
+      onboarding_status: z.string().nullable().optional(),
+      onboarding_error: z.string().nullable().optional(),
+      keepalive_status: z.string().nullable().optional(),
+      last_keepalive_at: z.string().nullable().optional(),
+      /** Último veredito de saúde guardado; a tela não consulta a Meta ao abrir. */
+      saude: metaHealthSchema.nullable().optional(),
+      saude_em: z.string().nullable().optional(),
     })
+    .optional(),
+  /** O que a aba mostra além da credencial (adendo pc do backend). */
+  detalhes: channelDetailsSchema.optional(),
+  /** Só equipe AG3, canal não oficial: como achar a instância na conta do fornecedor. */
+  fornecedor: z
+    .object({ nome: z.string(), id: z.string().nullable(), nome_interno: z.string().nullable() })
     .optional(),
   /** O fornecedor recusou excluir este canal (adendo pa do backend); `pode_forcar` = N2 em diante. */
   recusa: z

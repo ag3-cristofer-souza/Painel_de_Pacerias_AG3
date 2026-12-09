@@ -43,6 +43,7 @@ import { canSeeAudit } from "@/features/shell/navigation";
 import {
   formatCost,
   formatDate,
+  formatDateTime,
   formatInt,
   formatMinutes,
   formatMonth,
@@ -62,6 +63,7 @@ import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { ErrorText } from "@/ui/feedback";
 import { Field, TextArea } from "@/ui/field";
+import { lastChangeBy } from "./lastChange";
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -844,6 +846,9 @@ export function ClientePage() {
   const canManageUsers =
     panel.can_manage_users ?? (panel.kind === "ag3" || panel.can_admin_workspaces);
   const alertsCount = company.alerts?.length ?? 0;
+  const lastBy = company.last_change
+    ? lastChangeBy(company.last_change, panel.kind === "ag3")
+    : null;
   const health = company.health;
   const healthTone = health
     ? health.danger > 0
@@ -889,7 +894,9 @@ export function ClientePage() {
                 <Calendar className="size-3.5 shrink-0" aria-hidden="true" />
                 <span>
                   {company.plan.name ? `Plano ${company.plan.name} · ` : ""}
-                  Cliente desde {formatDate(company.created_at)}
+                  Cliente desde {formatDateTime(company.created_at)}
+                  {company.last_change &&
+                    ` · última modificação em ${formatDateTime(company.last_change.at)}${lastBy ? ` por ${lastBy}` : ""}`}
                 </span>
               </p>
             </div>

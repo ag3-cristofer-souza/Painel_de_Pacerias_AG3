@@ -74,6 +74,28 @@ const canais = (): Channel[] => [
     number: "5511900000001",
     official: false,
     credentials: { instance_token: "••••1234", client_token: "••••9876" },
+    fornecedor: { nome: "Wafly", id: "W123", nome_interno: "vendas-lo" },
+    detalhes: {
+      criado_em: "2026-11-13T17:05:00Z",
+      perfil: "Loja Azul Vendas",
+      telefone_conectado: null,
+      assistente: { id: "a1", nome: "Atendente" },
+      ia_em_novas_conversas: true,
+      operadores: ["Ana", "Beto"],
+      equipe: null,
+      compartilhado: false,
+      travado_cobranca_em: null,
+      sincronizado_em: null,
+      erro_sincronizacao: null,
+      avisos: [
+        {
+          title: "Credencial recusada",
+          action: "Troque o token",
+          ref: "AB12CD34",
+          opened_at: "2026-12-09T12:00:00Z",
+        },
+      ],
+    },
   },
   {
     id: "ch2",
@@ -90,6 +112,22 @@ const canais = (): Channel[] => [
       webhook_url: "https://api.ag3system.com/api/v1/inbound/meta",
       webhook_subscribed: true,
       webhook_subscribed_at: null,
+      quality_rating: "GREEN",
+      messaging_limit: "TIER_1K",
+      mode: "coexistence",
+      saude: {
+        situacao: "limitada",
+        rotulo: "Limitada",
+        problemas: [
+          {
+            codigo: 141010,
+            titulo: "Empresa sem verificação",
+            acao: "Verifique a empresa",
+            gravidade: "limitada",
+          },
+        ],
+      },
+      saude_em: "2026-12-09T12:00:00Z",
     },
   },
 ];
@@ -227,5 +265,25 @@ describe("configuração do workspace (plano de papéis, onda 3a)", () => {
       within(oficial).getByText("https://api.ag3system.com/api/v1/inbound/meta")
     ).toBeInTheDocument();
     expect(within(oficial).queryByRole("button", { name: "Salvar credencial" })).toBeNull();
+  });
+
+  it("canais: mostra os dados do canal, os avisos e a saúde da Meta", async () => {
+    renderApp("/clientes/c1/configuracao");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: "Canais" }));
+    const vendas = await screen.findByRole("region", { name: "Vendas" });
+    expect(within(vendas).getByText("+55 (11) 90000-0001")).toBeInTheDocument();
+    expect(within(vendas).getByText("13/11/2026 às 14:05")).toBeInTheDocument();
+    expect(within(vendas).getByText("Atendente · atende as conversas novas")).toBeInTheDocument();
+    expect(within(vendas).getByText("Ana, Beto")).toBeInTheDocument();
+    expect(within(vendas).getByText("W123")).toBeInTheDocument();
+    expect(within(vendas).getByText("1 aviso")).toBeInTheDocument();
+    expect(within(vendas).getByText("Credencial recusada")).toBeInTheDocument();
+
+    const oficial = screen.getByRole("region", { name: "Oficial" });
+    expect(within(oficial).getByText("Limitada")).toBeInTheDocument();
+    expect(within(oficial).getByText("Alta")).toBeInTheDocument();
+    expect(within(oficial).getByText("Até 1 mil conversas iniciadas por dia")).toBeInTheDocument();
+    expect(within(oficial).getByText(/Empresa sem verificação/)).toBeInTheDocument();
   });
 });

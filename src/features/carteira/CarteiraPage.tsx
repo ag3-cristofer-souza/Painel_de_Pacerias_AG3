@@ -13,7 +13,7 @@ import { useState, type MouseEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { partnersApi, type PortfolioCompany } from "@/api/partners";
 import { usePanel } from "@/features/auth/AuthProvider";
-import { formatCost, formatInt } from "@/lib/format";
+import { formatCost, formatDateTime, formatInt } from "@/lib/format";
 import { planStatus } from "@/lib/labels";
 import { useDebounced } from "@/lib/useDebounced";
 import { cn } from "@/lib/utils";
@@ -21,6 +21,7 @@ import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { EmptyState, ErrorText } from "@/ui/feedback";
 import { Field } from "@/ui/field";
+import { lastChangeBy } from "./lastChange";
 import { PageHeader } from "@/ui/page";
 
 const PAGE_SIZE = 50;
@@ -65,6 +66,24 @@ function HealthCell({ c }: { c: PortfolioCompany }) {
       {alerts === 0 ? "Sem alertas" : `${formatInt(alerts)} ${alerts === 1 ? "alerta" : "alertas"}`}
       <span className="sr-only"> · saúde {score} de 100</span>
     </Badge>
+  );
+}
+
+/** Quando o cliente foi criado e a última modificação no workspace (auditoria), com quem fez. */
+function DatesCell({ c, staff }: { c: PortfolioCompany; staff: boolean }) {
+  const by = c.last_change ? lastChangeBy(c.last_change, staff) : null;
+  return (
+    <div className="space-y-1 whitespace-nowrap text-xs">
+      <p>
+        <span className="text-muted-foreground">Criado </span>
+        {formatDateTime(c.created_at)}
+      </p>
+      <p title={by ?? undefined}>
+        <span className="text-muted-foreground">Modificado </span>
+        {c.last_change ? formatDateTime(c.last_change.at) : "—"}
+      </p>
+      {by && <p className="max-w-48 truncate text-muted-foreground">por {by}</p>}
+    </div>
   );
 }
 
@@ -160,7 +179,9 @@ function PortfolioSkeleton() {
 function CompanyList({ companies }: { companies: PortfolioCompany[] }) {
   const navigate = useNavigate();
   // custo dos provedores revela a margem da AG3: só quem vê o Financeiro (adendo ok)
-  const costs = usePanel().can_see_costs === true;
+  const panelInfo = usePanel();
+  const costs = panelInfo.can_see_costs === true;
+  const staff = panelInfo.kind === "ag3";
 
   const openRow = (e: MouseEvent<HTMLTableRowElement>, id: string) => {
     if ((e.target as HTMLElement).closest("a,button")) return;
@@ -176,6 +197,7 @@ function CompanyList({ companies }: { companies: PortfolioCompany[] }) {
               <th className="px-4 py-3 font-medium">Cliente</th>
               <th className="px-4 py-3 font-medium">Situação</th>
               <th className="px-4 py-3 font-medium">Saúde</th>
+              <th className="px-4 py-3 font-medium">Criado e modificado</th>
               <th className="px-4 py-3 text-right font-medium">Implantação</th>
               <th className="px-4 py-3 text-right font-medium">Usuários</th>
               <th className="px-4 py-3 text-right font-medium">Canais</th>
@@ -224,6 +246,9 @@ function CompanyList({ companies }: { companies: PortfolioCompany[] }) {
                   </td>
                   <td className="px-4 py-3">
                     <HealthCell c={c} />
+                  </td>
+                  <td className="px-4 py-3">
+                    <DatesCell c={c} staff={staff} />
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">
                     <OnboardingCell c={c} />
@@ -316,6 +341,12 @@ function CompanyList({ companies }: { companies: PortfolioCompany[] }) {
                     <dt className="text-muted-foreground">Conversas no mês</dt>
                     <dd className="mt-0.5 font-medium tabular-nums">
                       {formatInt(c.usage.conversations)}
+                    </dd>
+                  </div>
+                  <div className="col-span-2 rounded-xl bg-muted/50 px-3 py-2">
+                    <dt className="text-muted-foreground">Criado e modificado</dt>
+                    <dd className="mt-0.5">
+                      <DatesCell c={c} staff={staff} />
                     </dd>
                   </div>
                   {costs && (

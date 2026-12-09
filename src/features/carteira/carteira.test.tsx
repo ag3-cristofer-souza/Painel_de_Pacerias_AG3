@@ -126,6 +126,35 @@ describe("carteira", () => {
     expect(within(table).getByRole("row", { name: /Loja Roxa/ })).toHaveTextContent("–");
   });
 
+  it("mostra quando o cliente foi criado e a última modificação, com quem fez", async () => {
+    vi.mocked(partnersApi.portfolio).mockResolvedValue({
+      data: [
+        loja({ last_change: { at: "2026-12-09T13:30:00Z", by: "Ana Admin", origin: "client" } }),
+        loja({
+          id: "c2",
+          name: "Loja Verde",
+          last_change: { at: "2026-12-08T10:00:00Z", by: "Bia", origin: "support" },
+        }),
+        loja({ id: "c3", name: "Loja Roxa" }),
+      ],
+      count: 3,
+    });
+    renderApp("/");
+    const table = await screen.findByRole("table");
+    expect(
+      within(table).getByRole("columnheader", { name: "Criado e modificado" })
+    ).toBeInTheDocument();
+    const azul = within(table).getByRole("row", { name: /Loja Azul/ });
+    expect(azul).toHaveTextContent("Criado 10/03/2026 às 09:00");
+    expect(azul).toHaveTextContent("Modificado 09/12/2026 às 10:30");
+    expect(azul).toHaveTextContent("por Ana Admin (cliente)");
+    // o parceiro não lê "AG3" (white label)
+    expect(within(table).getByRole("row", { name: /Loja Verde/ })).toHaveTextContent(
+      "por Bia (suporte)"
+    );
+    expect(within(table).getByRole("row", { name: /Loja Roxa/ })).toHaveTextContent("Modificado —");
+  });
+
   it("equipe AG3 vê a explicação dos clientes diretos", async () => {
     vi.mocked(partnersApi.me).mockResolvedValue(staffPanel());
     renderApp("/");
@@ -179,7 +208,7 @@ describe("cliente", () => {
     renderApp("/clientes/c1");
     expect(await screen.findByRole("heading", { name: "Loja Azul" })).toBeInTheDocument();
     expect(partnersApi.company).toHaveBeenCalledWith("c1");
-    expect(screen.getByText("Plano Pro · Cliente desde 10/03/2026")).toBeInTheDocument();
+    expect(screen.getByText("Plano Pro · Cliente desde 10/03/2026 às 09:00")).toBeInTheDocument();
     expect(screen.getByText("out/2026")).toBeInTheDocument();
     expect(screen.getByText("Ana Admin")).toBeInTheDocument();
     expect(screen.getByText("Inativo")).toBeInTheDocument();
