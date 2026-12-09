@@ -6,6 +6,7 @@ import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { ErrorText } from "@/ui/feedback";
 import { Field } from "@/ui/field";
+import { ForcedRemovalPanel } from "./ForcedRemovalPanel";
 
 const STATUS: Record<string, { label: string; tone: "success" | "warning" | "neutral" }> = {
   connected: { label: "Conectado", tone: "success" },
@@ -186,6 +187,7 @@ function MetaWebhook({ channel }: { channel: Channel }) {
 
 /** Canais do cliente pelo Painel (plano de papéis, onda 3b, D12). */
 export function ChannelsTab({ companyId }: { companyId: string }) {
+  const [forcando, setForcando] = useState<string | null>(null);
   const query = useQuery({
     queryKey: ["channels", companyId],
     queryFn: () => workspaceConfigApi.channels(companyId),
@@ -212,8 +214,23 @@ export function ChannelsTab({ companyId }: { companyId: string }) {
                   {ch.number ? ` · ${ch.number}` : ""}
                 </p>
               </div>
-              <Badge tone={st.tone}>{st.label}</Badge>
+              <div className="flex flex-wrap items-center gap-2">
+                {ch.recusa && <Badge tone="danger">O fornecedor recusou a exclusão</Badge>}
+                <Badge tone={st.tone}>{st.label}</Badge>
+              </div>
             </div>
+            {ch.recusa?.pode_forcar &&
+              (forcando === ch.id ? (
+                <ForcedRemovalPanel
+                  companyId={companyId}
+                  channel={ch}
+                  onClose={() => setForcando(null)}
+                />
+              ) : (
+                <Button variant="destructive" onClick={() => setForcando(ch.id)}>
+                  Excluir canal (equipe AG3)
+                </Button>
+              ))}
             {ch.official ? (
               <MetaWebhook channel={ch} />
             ) : (

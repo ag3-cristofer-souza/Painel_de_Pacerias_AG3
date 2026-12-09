@@ -98,6 +98,8 @@ const alertSchema = z.object({
   severity: z.enum(["warning", "danger"]),
   state: z.enum(["open", "acknowledged", "resolved"]),
   title: z.string(),
+  /** Dados do problema por tipo (motivo técnico, ocorrências, problemas da Meta); ver `features/alertas/detail.ts`. */
+  detail: z.record(z.string(), z.unknown()).optional(),
   opened_at: z.string(),
   last_seen_at: z.string(),
   acknowledged_at: z.string().optional(),

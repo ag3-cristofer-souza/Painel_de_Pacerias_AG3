@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   Bot,
+  BotOff,
   Building2,
   CheckCheck,
   ChevronDown,
@@ -11,6 +12,7 @@ import {
   Send,
   ShieldAlert,
   TrendingDown,
+  Unplug,
   UserX,
   Users,
   WifiOff,
@@ -25,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { ErrorText } from "@/ui/feedback";
+import { alertDetails } from "./detail";
 
 const GROUP_PREVIEW_LIMIT = 5;
 
@@ -39,6 +42,8 @@ const KIND_ICONS: Record<string, LucideIcon> = {
   users_at_limit: Users,
   ai_failures: Bot,
   send_failures: Send,
+  account_issue: Unplug,
+  ai_stopped: BotOff,
 };
 
 function kindIcon(kind: string): LucideIcon {
@@ -60,6 +65,8 @@ function AlertItem({
 }) {
   const panel = usePanel();
   const client = useQueryClient();
+  const [showDetails, setShowDetails] = useState(false);
+  const details = alertDetails(alert.kind, alert.detail);
   const ack = useMutation({
     mutationFn: () => alertsApi.acknowledge(alert.id),
     onSuccess: async () => {
@@ -142,7 +149,28 @@ function AlertItem({
               </span>
             )}
             {alert.resolved_at && <span>Resolvido em {formatDateTime(alert.resolved_at)}</span>}
+            {details.length > 0 && (
+              <button
+                type="button"
+                aria-expanded={showDetails}
+                onClick={() => setShowDetails((v) => !v)}
+                className="font-medium text-primary hover:underline"
+              >
+                {showDetails ? "Ocultar detalhes" : "Ver detalhes"}
+              </button>
+            )}
           </p>
+
+          {showDetails && details.length > 0 && (
+            <dl className="space-y-1 rounded-lg bg-muted/40 px-3 py-2 text-xs">
+              {details.map((line) => (
+                <div key={line.label} className="flex flex-wrap gap-x-2">
+                  <dt className="font-medium text-muted-foreground">{line.label}:</dt>
+                  <dd className="break-all text-foreground">{line.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
         </div>
 
         {alert.state === "open" && canAcknowledge(panel) && (

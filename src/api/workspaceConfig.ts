@@ -72,6 +72,66 @@ const channelSchema = z.object({
       webhook_subscribed_at: z.string().nullable(),
     })
     .optional(),
+  /** O fornecedor recusou excluir este canal (adendo pa do backend); `pode_forcar` = N2 em diante. */
+  recusa: z
+    .object({ total: z.number(), ultima_em: z.string(), pode_forcar: z.boolean() })
+    .optional(),
+});
+
+/** Exclusão forçada pela equipe AG3: o que a janela mostra (adendo pa do backend). */
+const forcedRemovalSchema = z.object({
+  canal: z.object({
+    id: z.string(),
+    nome: z.string(),
+    numero: z.string().nullable(),
+    provider: z.string(),
+    id_no_fornecedor: z.string().nullable(),
+    nome_no_fornecedor: z.string().nullable(),
+    status: z.string().nullable(),
+  }),
+  empresa: z.object({ id: z.string(), nome: z.string() }),
+  /** Situação agora na conta do fornecedor (só leitura). */
+  fornecedor: z.object({
+    consultado: z.boolean(),
+    motivo: z.string().optional(),
+    existe: z.boolean().optional(),
+    nome: z.string().nullable().optional(),
+    conectado: z.boolean().optional(),
+    cobranca: z.string().nullable().optional(),
+    teste: z.boolean().optional(),
+    vence_em: z.string().nullable().optional(),
+  }),
+  recusas: z.array(
+    z.object({
+      em: z.string(),
+      tipo: z.string(),
+      status: z.number().nullable(),
+      mensagem: z.string().nullable(),
+      ref: z.string().nullable(),
+      por: z.string().nullable(),
+    })
+  ),
+  /** O mesmo `removal-check` da tela de canais do cliente. */
+  uso: z.object({
+    bloqueios: z.array(
+      z.object({ tipo: z.string(), id: z.string(), nome: z.string(), pausado: z.boolean() })
+    ),
+    conversas: z.object({ total: z.number(), abertas: z.number(), grupos: z.number() }),
+    operadores: z.number(),
+    execucoes_fluxo: z.number().optional(),
+    destinos: z.array(
+      z.object({ id: z.string(), nome: z.string(), provider: z.string(), oficial: z.boolean() })
+    ),
+  }),
+});
+
+const forcedDoneSchema = z.object({
+  deleted: z.boolean(),
+  id: z.string(),
+  conversas: z
+    .object({ transferidas: z.number(), arquivadas: z.number(), grupos: z.number() })
+    .passthrough(),
+  avisados: z.object({ bell: z.number(), emails: z.number() }),
 });
 
 /** Para onde cada webhook aponta hoje no provedor (sem o segredo da ingestão). */
@@ -88,6 +148,8 @@ const webhooksSchema = z.object({
 
 export type Channel = z.infer<typeof channelSchema>;
 export type ChannelWebhooks = z.infer<typeof webhooksSchema>;
+export type ForcedRemoval = z.infer<typeof forcedRemovalSchema>;
+export type ForcedRemovalDone = z.infer<typeof forcedDoneSchema>;
 export type CourtesyItem = z.infer<typeof courtesyItemSchema>;
 export type Courtesies = z.infer<typeof courtesiesSchema>;
 export type CompanyPages = z.infer<typeof pagesSchema>;
@@ -154,6 +216,26 @@ export const workspaceConfigApi = {
         z.object({ data: webhooksSchema })
       )
     ).data,
+
+  forcedRemoval: async (companyId: string, channelId: string): Promise<ForcedRemoval> =>
+    (
+      await api.get(
+        `${base(companyId)}/channels/${encodeURIComponent(channelId)}/forced-removal`,
+        z.object({ data: forcedRemovalSchema })
+      )
+    ).data,
+
+  /** "Forçar exclusão": o botão é a confirmação de que o fornecedor já removeu. Apaga só aqui. */
+  forceRemoval: async (
+    companyId: string,
+    channelId: string,
+    input: { conversas: "transferir" | "arquivar"; destino_id: string | null; confirmacao: string }
+  ): Promise<ForcedRemovalDone> =>
+    api.post(
+      `${base(companyId)}/channels/${encodeURIComponent(channelId)}/forced-removal`,
+      forcedDoneSchema,
+      input
+    ),
 
   reconfigureWebhooks: async (companyId: string, channelId: string): Promise<void> => {
     await api.post(
