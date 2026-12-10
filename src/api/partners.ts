@@ -189,6 +189,55 @@ const companyUserSchema = z.object({
   is_owner: z.boolean().optional(),
 });
 
+// ── inativação com destino e correção de e-mail (plano de inativação do backend, ondas 1 e 2) ──
+const deactivationPreviewSchema = z.object({
+  idle_days: z.number(),
+  conversations: z.object({ recent: z.number(), idle: z.number() }),
+  cards: z.object({
+    total: z.number(),
+    by_pipeline: z.array(
+      z.object({
+        pipeline_id: z.string().nullable(),
+        name: z.string().nullable(),
+        count: z.number(),
+      })
+    ),
+  }),
+  tasks: z.object({ total: z.number(), without_card: z.number() }),
+  events: z.object({ total: z.number(), without_card: z.number() }),
+  channels: z.array(z.object({ id: z.string(), name: z.string().nullable() })),
+  flows: z.array(z.object({ id: z.string(), name: z.string().nullable() })),
+});
+export type DeactivationPreview = z.infer<typeof deactivationPreviewSchema>;
+
+const deactivationResultSchema = z.object({
+  conversations_queued: z.number(),
+  conversations_transferred: z.number(),
+  conversations_finished: z.number(),
+  cards_moved: z.number(),
+  cards_unassigned: z.number(),
+  cards_kept: z.number(),
+  tasks_moved: z.number(),
+  events_moved: z.number(),
+  channels: z.number(),
+});
+export type DeactivationResult = z.infer<typeof deactivationResultSchema>;
+
+export interface DeactivationHandover {
+  idle_conversations: "finish" | "like_recent";
+  conversations_to: string | null;
+  cards: "keep" | "unassign" | "transfer";
+  cards_to: string | null;
+  channels_to: string | null;
+}
+
+const emailChangeSchema = z.object({
+  email: z.string(),
+  changed: z.boolean(),
+  invite_resent: z.boolean(),
+});
+export type EmailChange = z.infer<typeof emailChangeSchema>;
+
 const companyDetailSchema = portfolioCompanySchema.extend({
   /** Retrato de cada mês (o mais recente primeiro), até 12. */
   history: z.array(usageSchema.extend({ month: z.string() })),
@@ -326,6 +375,39 @@ export const partnersApi = {
       z.object({ success: z.boolean() })
     );
   },
+
+  /** O que a pessoa tem antes de inativar: conversas, cards, tarefas, agenda, canais e fluxos que a citam. */
+  deactivationPreview: async (companyId: string, userId: string): Promise<DeactivationPreview> =>
+    (
+      await api.get(
+        `/partners/companies/${encodeURIComponent(companyId)}/users/${encodeURIComponent(userId)}/deactivation-preview`,
+        z.object({ data: deactivationPreviewSchema })
+      )
+    ).data,
+
+  /** Inativa com o destino escolhido para conversas, cards e canais (ausente = padrão do servidor). */
+  deactivateCompanyUser: async (
+    companyId: string,
+    userId: string,
+    handover: DeactivationHandover
+  ): Promise<{ data: CompanyUser; deactivation?: DeactivationResult }> =>
+    api.patch(
+      `/partners/companies/${encodeURIComponent(companyId)}/users/${encodeURIComponent(userId)}`,
+      z.object({ data: companyUserSchema, deactivation: deactivationResultSchema.optional() }),
+      { status: "inactive", handover }
+    ),
+
+  /** Corrige o e-mail de acesso. Devolve o e-mail gravado e se o convite foi reenviado (quem nunca entrou). */
+  changeCompanyUserEmail: async (
+    companyId: string,
+    userId: string,
+    email: string
+  ): Promise<{ data: CompanyUser; email_change?: EmailChange }> =>
+    api.patch(
+      `/partners/companies/${encodeURIComponent(companyId)}/users/${encodeURIComponent(userId)}`,
+      z.object({ data: companyUserSchema, email_change: emailChangeSchema.optional() }),
+      { email }
+    ),
 };
 
 // ── novo workspace e equipe do parceiro ──

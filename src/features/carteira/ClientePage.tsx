@@ -63,6 +63,8 @@ import { Badge } from "@/ui/badge";
 import { Button } from "@/ui/button";
 import { ErrorText } from "@/ui/feedback";
 import { Field, TextArea } from "@/ui/field";
+import { DeactivateUser } from "./DeactivateUser";
+import { EditUserEmail } from "./EditUserEmail";
 import { lastChangeBy } from "./lastChange";
 
 function initials(name: string): string {
@@ -384,8 +386,16 @@ function UserRow({
     mutationFn: () => partnersApi.setCompanyOwner(company.id, u.id),
     onSuccess: done,
   });
-  const busy = update.isPending || owner.isPending;
+  const [mode, setMode] = useState<"deactivate" | "email" | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const busy = update.isPending || owner.isPending || mode !== null;
   const error = update.error ?? owner.error;
+  const people = company.users.filter((p) => p.id !== u.id && (p.status ?? "active") === "active");
+  const finish = async (mensagem: string) => {
+    setMode(null);
+    setNotice(mensagem || null);
+    await done();
+  };
   const canBeOwner =
     canManage && !u.is_owner && !inactive && (u.role === "manager" || u.role === "admin");
   const displayName = u.full_name || u.email;
@@ -459,12 +469,29 @@ function UserRow({
               Ainda não entrou
             </Badge>
           )}
+          {canManage && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                setNotice(null);
+                setMode("email");
+              }}
+            >
+              Corrigir e-mail
+            </Button>
+          )}
           {canManage && !u.is_owner && (
             <Button
               variant="outline"
               size="sm"
               disabled={busy}
-              onClick={() => update.mutate({ status: inactive ? "active" : "inactive" })}
+              onClick={() => {
+                setNotice(null);
+                if (inactive) update.mutate({ status: "active" });
+                else setMode("deactivate");
+              }}
             >
               {inactive ? "Reativar" : "Inativar"}
             </Button>
@@ -477,6 +504,28 @@ function UserRow({
         </div>
       </div>
       {error && <ErrorText>{error.message}</ErrorText>}
+      {notice && (
+        <p role="status" className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+          {notice}
+        </p>
+      )}
+      {mode === "deactivate" && (
+        <DeactivateUser
+          companyId={company.id}
+          user={u}
+          people={people}
+          onDone={(resumo) => finish(`${displayName} foi inativado.${resumo ? ` ${resumo}` : ""}`)}
+          onCancel={() => setMode(null)}
+        />
+      )}
+      {mode === "email" && (
+        <EditUserEmail
+          companyId={company.id}
+          user={u}
+          onDone={finish}
+          onCancel={() => setMode(null)}
+        />
+      )}
       {u.pending_invite && canManage && (
         <ResendInvite email={u.email} send={() => partnersApi.resendInvite(company.id, u.id)} />
       )}

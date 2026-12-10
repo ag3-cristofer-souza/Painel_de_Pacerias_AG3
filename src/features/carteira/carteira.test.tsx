@@ -38,6 +38,9 @@ vi.mock("@/api/partners", () => ({
     updateCompanyUser: vi.fn(),
     setCompanyOwner: vi.fn(),
     resendInvite: vi.fn(),
+    deactivationPreview: vi.fn(),
+    deactivateCompanyUser: vi.fn(),
+    changeCompanyUserEmail: vi.fn(),
   },
 }));
 
@@ -80,6 +83,9 @@ beforeEach(() => {
   vi.mocked(partnersApi.createCompanyUser).mockReset();
   vi.mocked(partnersApi.updateCompanyUser).mockReset();
   vi.mocked(partnersApi.setCompanyOwner).mockReset();
+  vi.mocked(partnersApi.deactivationPreview).mockReset();
+  vi.mocked(partnersApi.deactivateCompanyUser).mockReset();
+  vi.mocked(partnersApi.changeCompanyUserEmail).mockReset();
   setToken("ag3s_teste");
 });
 
@@ -476,6 +482,94 @@ describe("usuários do cliente pelo Painel (plano de papéis, onda 2)", () => {
     expect(tornarDono).toHaveLength(1); // só a gestora ativa que não é dona
     await user.click(tornarDono[0]!);
     await waitFor(() => expect(partnersApi.setCompanyOwner).toHaveBeenCalledWith("c1", "u4"));
+  });
+
+  it("inativar mostra o resumo e manda o destino escolhido", async () => {
+    vi.mocked(partnersApi.company).mockResolvedValue(comDono());
+    vi.mocked(partnersApi.deactivationPreview).mockResolvedValue({
+      idle_days: 7,
+      conversations: { recent: 2, idle: 3 },
+      cards: { total: 4, by_pipeline: [{ pipeline_id: "p1", name: "Vendas", count: 4 }] },
+      tasks: { total: 1, without_card: 1 },
+      events: { total: 0, without_card: 0 },
+      channels: [{ id: "i1", name: "Loja WhatsApp" }],
+      flows: [{ id: "f1", name: "Boas-vindas" }],
+    });
+    vi.mocked(partnersApi.deactivateCompanyUser).mockResolvedValue({
+      data: { ...comDono().users[1]!, status: "inactive" },
+      deactivation: {
+        conversations_queued: 0,
+        conversations_transferred: 2,
+        conversations_finished: 3,
+        cards_moved: 4,
+        cards_unassigned: 0,
+        cards_kept: 0,
+        tasks_moved: 0,
+        events_moved: 0,
+        channels: 1,
+      },
+    });
+    renderApp("/clientes/c1");
+    const user = userEvent.setup();
+    const rita = (await screen.findByText("rita@loja.com")).closest("li") as HTMLElement;
+    await user.click(within(rita).getByRole("button", { name: "Inativar" }));
+    const painel = await within(rita).findByRole("group", { name: "Inativar Rita" });
+    expect(await within(painel).findByText("2 conversas em andamento")).toBeInTheDocument();
+    expect(
+      within(painel).getByText(/3 conversas paradas \(sem mensagem há mais de 7 dias\)/)
+    ).toBeInTheDocument();
+    expect(within(painel).getByText(/Boas-vindas/)).toBeInTheDocument();
+    expect(
+      within(painel).getByText(
+        "Voltam para a fila e são redistribuídas entre os operadores ativos."
+      )
+    ).toBeInTheDocument();
+
+    await user.selectOptions(within(painel).getByLabelText("Conversas em andamento"), "u3");
+    await user.selectOptions(within(painel).getByLabelText("Cards"), "transfer");
+    const inativar = within(painel).getByRole("button", { name: "Inativar" });
+    expect(inativar).toBeDisabled(); // transferir sem dizer para quem
+    await user.selectOptions(within(painel).getByLabelText("Quem recebe os cards"), "u3");
+    await user.click(inativar);
+    await waitFor(() =>
+      expect(partnersApi.deactivateCompanyUser).toHaveBeenCalledWith("c1", "u4", {
+        idle_conversations: "finish",
+        conversations_to: "u3",
+        cards: "transfer",
+        cards_to: "u3",
+        channels_to: null,
+      })
+    );
+    expect(await within(rita).findByRole("status")).toHaveTextContent(
+      "Rita foi inativado. 2 conversas transferidas, 3 conversas paradas finalizadas, 4 cards transferidos, 1 canal atualizado."
+    );
+  });
+
+  it("corrigir e-mail confirma o valor gravado pelo servidor", async () => {
+    vi.mocked(partnersApi.company).mockResolvedValue(comDono());
+    vi.mocked(partnersApi.changeCompanyUserEmail).mockResolvedValue({
+      data: { ...comDono().users[1]!, email: "rita.certo@loja.com" },
+      email_change: { email: "rita.certo@loja.com", changed: true, invite_resent: true },
+    });
+    renderApp("/clientes/c1");
+    const user = userEvent.setup();
+    const rita = (await screen.findByText("rita@loja.com")).closest("li") as HTMLElement;
+    await user.click(within(rita).getByRole("button", { name: "Corrigir e-mail" }));
+    const form = within(rita).getByRole("form", { name: "Corrigir e-mail de Rita" });
+    const campo = within(form).getByLabelText("E-mail de acesso");
+    await user.clear(campo);
+    await user.type(campo, "Rita.Certo@loja.com");
+    await user.click(within(form).getByRole("button", { name: "Salvar e-mail" }));
+    await waitFor(() =>
+      expect(partnersApi.changeCompanyUserEmail).toHaveBeenCalledWith(
+        "c1",
+        "u4",
+        "Rita.Certo@loja.com"
+      )
+    );
+    expect(await within(rita).findByRole("status")).toHaveTextContent(
+      "E-mail alterado para rita.certo@loja.com. O convite foi reenviado para o novo e-mail."
+    );
   });
 
   it("viewer do parceiro só olha", async () => {
